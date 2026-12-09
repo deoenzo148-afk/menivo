@@ -114,6 +114,26 @@ input[type=checkbox]{display:inline;width:auto;margin:0 8px 0 0}
 .subc>*{position:relative;z-index:1}.pill{display:inline-block;background:#ffffff2e;border-radius:99px;padding:4px 12px;font-size:.78rem;font-weight:700}
 .subc .big{font-size:2.3rem;font-weight:800;line-height:1.1;margin:12px 0 2px}.subc .big small{font-size:1rem;font-weight:600}
 .subc .meta{display:flex;justify-content:space-between;gap:10px;border-top:1px solid #ffffff26;margin-top:14px;padding-top:12px;font-size:.85rem}
+
+.modal{position:fixed;inset:0;background:#000b;z-index:40;display:flex;align-items:flex-end}
+.modal .box{background:#fff;width:100%;max-width:480px;margin:auto;border-radius:24px 24px 0 0;max-height:92vh;overflow:auto;position:relative}
+.gal{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;background:var(--g)}.gal::-webkit-scrollbar{display:none}
+.gal img,.gal .ph{flex:none;width:100%;aspect-ratio:4/3;object-fit:cover;scroll-snap-align:start;display:grid;place-items:center;color:#bbb}
+.modal .x{position:absolute;top:10px;right:10px;background:#000a;color:#fff;width:40px;height:40px;padding:8px;z-index:2}
+.dots{display:flex;gap:6px;justify-content:center;padding:10px}.dots i{width:8px;height:8px;border-radius:50%;background:#d5d5dd}.dots i.on{background:var(--o)}
+.dish article,article.dish{cursor:pointer}.more{position:absolute;right:6px;bottom:6px;background:#000a;color:#fff;border-radius:99px;font-size:.7rem;padding:2px 8px;font-weight:700}
+.thumbw{position:relative;flex:none}.thumbw .thumb{display:grid}
+
+.st{display:inline-block;border-radius:99px;padding:3px 12px;font-size:.76rem;font-weight:700;background:#fff3e8;color:#b45300}.st.g{background:#e7f6ec;color:#11763a}.st.r{background:#fdecec;color:#a11}
+.newo{display:block;text-decoration:none;background:#fff3e8;color:#b45300;border-radius:14px;padding:12px;margin-bottom:14px;font-weight:700;font-size:.9rem}
+a.stat{text-decoration:none;color:inherit}
+.tabs{grid-template-columns:repeat(5,1fr)}.tabs a{font-size:.68rem}
+.steps{list-style:none;padding:0;margin:8px 0}.steps li{display:flex;gap:12px;align-items:center;padding:9px 0;color:#9a9aa5}
+.steps li b{width:28px;height:28px;border-radius:50%;background:#e5e5ea;display:grid;place-items:center;color:#fff;font-size:.8rem}
+.steps li.done{color:var(--n)}.steps li.done b{background:var(--v)}.steps li.now{color:var(--n);font-weight:700}.steps li.now b{background:var(--o)}
+.ord .line{margin:4px 0}.ord .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:6px}.kpi{background:var(--g);border-radius:16px;padding:14px}.kpi b{display:block;font-size:1.2rem}.kpi span{font-size:.8rem;color:var(--t)}
+.chart{width:100%;height:auto;display:block}.hb{display:flex;align-items:center;gap:8px;margin:7px 0;font-size:.85rem}.hb span{width:38%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hb i{display:block;height:10px;border-radius:5px;background:var(--o)}.hb em{font-style:normal;font-weight:700}
 </style></head><body>
 <div id="msg" role="status"></div>
 <div id="app"></div>
@@ -158,8 +178,13 @@ const ic={
  plus:I('<path d="M12 5v14M5 12h14"/>'), grid:I('<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>',1),
  home:I('<path d="M3 11 12 3l9 8v10h-6v-6H9v6H3z"/>',1), user:I('<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>'),
  search:I('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>'), phone:I('<path d="M5 3h4l2 5-3 2c1 3 3 5 6 6l2-3 5 2v4c0 1-1 2-2 2C10 21 3 14 3 5c0-1 1-2 2-2z"/>'),
- down:I('<path d="M12 3v12m-5-5 5 5 5-5M4 21h16"/>')
+ down:I('<path d="M12 3v12m-5-5 5 5 5-5M4 21h16"/>'),
+ bag:I('<path d="M6 7h12l1 13H5zM9 7a3 3 0 0 1 6 0"/>')
 };
+const ST={en_attente:'En attente',acceptee:'Acceptée',refusee:'Refusée',en_preparation:'En préparation',prete:'Prête',remise:'En cours de remise',terminee:'Terminée',annulee:'Annulée'};
+const stc=x=>x==='terminee'?'g':(x==='refusee'||x==='annulee')?'r':'';
+const when=t=>new Date(t).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+let pollT;
 const cloche='<svg viewBox="0 0 96 70" fill="currentColor" aria-hidden="true"><circle cx="48" cy="9" r="8"/><path d="M10 55c0-23 17-40 38-40s38 17 38 40z"/><path d="M22 46c2-11 9-19 18-22" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/><rect x="2" y="60" width="92" height="9" rx="4.5"/></svg>';
 const logo='<a class="logo" href="#/">Meni<b>vo</b></a>';
 const biglogo=`<div class="biglogo">${cloche}<span class="logo">Meni<b>vo</b></span></div>`;
@@ -240,46 +265,93 @@ async function load(user){
  /* null tant que le script SQL de l'étape 2 n'est pas installé */
  const vr=await db.from('menu_views').select('views').eq('restaurant_id',r.id).maybeSingle();
  const views=vr.error?null:Number(vr.data?.views||0);
+ const pc=await db.from('orders').select('id',{count:'exact',head:true}).eq('restaurant_id',r.id).eq('status','en_attente');
+ const pending=pc.error?null:(pc.count??0);
+ const ir=await db.from('product_images').select('*').eq('restaurant_id',r.id).order('position');
+ const images=ir.error?null:ir.data;
  const end=new Date(sub.ends_at),days=Math.ceil((end-Date.now())/864e5),hidden=r.suspended||+end+3*864e5<Date.now();
  const plan=String(sub.plan).replace(/^./,c=>c.toUpperCase());
  const status=r.suspended?'Compte suspendu':days>0?`Formule ${plan} · ${days} jour${days>1?'s':''} restant${days>1?'s':''}`:hidden?'Abonnement expiré':'Délai de grâce en cours';
- return {user,r,cats,dishes,views,plan,end,days,hidden,status,link:here()+'#/m/'+r.slug};
+ return {user,r,cats,dishes,images,pending,views,plan,end,days,hidden,status,link:here()+'#/m/'+r.slug};
 }
 const pick=(name,label,cur,id)=>`<div class="pick"><span>${label}</span><label class="pickbtn ${cur?'has':''}" for="${id}">${cur?`<img src="${esc(cur)}" alt="">`:ic.plus}<em>${cur?'Changer la photo':'Ajouter une photo'}</em></label><input class="vh" type="file" id="${id}" name="${name}" accept="image/*"></div>`;
 function pickInit(){app.querySelectorAll('.pick input[type=file]').forEach(i=>i.onchange=()=>{const f=i.files[0];if(!f)return;const b=i.parentNode.querySelector('.pickbtn');b.classList.add('has');
  const im=new Image();im.alt='';im.src=URL.createObjectURL(f);b.querySelector('img,svg').replaceWith(im);b.querySelector('em').textContent='Photo choisie'})}
 const bar=(title,left,right='')=>`<header class="bar">${left}<h1>${title}</h1>${right}</header>`;
 const backBtn=`<a class="icon btn" style="background:none" href="#/tableau" aria-label="Retour">${ic.back}</a>`;
-const tabs=on=>`<nav class="tabs">${[['tableau',ic.home,'Accueil'],['menu',ic.fork,'Menu'],['qr',ic.qr,'QR Code'],['compte',ic.user,'Compte']].map(([h,i,l])=>`<a class="${on===h?'on':''}" href="#/${h}">${i}${l}</a>`).join('')}</nav>`;
+const tabs=on=>`<nav class="tabs">${[['tableau',ic.home,'Accueil'],['menu',ic.fork,'Menu'],['commandes',ic.bag,'Commandes'],['qr',ic.qr,'QR Code'],['compte',ic.user,'Compte']].map(([h,i,l])=>`<a class="${on===h?'on':''}" href="#/${h}">${i}${l}</a>`).join('')}</nav>`;
 const alertHidden=d=>d.hidden?'<div class="alert">Votre menu est actuellement masqué au public.</div>':'';
 
 /* ---------- 4. tableau de bord ---------- */
 function board(d){
  const {r,cats,dishes}=d;
  show(`${bar('Tableau de bord',`<a class="icon btn" style="background:none" href="#/compte" aria-label="Mon compte">${ic.burger}</a>`,`<button class="icon" id="bell" aria-label="Notifications">${ic.bell}</button>`)}
- <div class="sheet">${alertHidden(d)}
+ <div class="sheet">${alertHidden(d)}${d.pending>0?`<a class="newo" href="#/commandes">${d.pending} commande${d.pending>1?'s':''} en attente. Touchez pour répondre.</a>`:''}
  <div class="who">${r.logo_url?`<img class="ava" src="${esc(r.logo_url)}" alt="">`:`<div class="ava">${esc(r.name[0])}</div>`}<div><h2>${esc(r.name)}</h2><div class="muted">${esc([r.address,r.city].filter(Boolean).join(', '))}</div><div style="font-size:.85rem"><span class="dot ${d.days>0&&!d.hidden?'':'bad'}"></span>${esc(d.status)}</div></div></div>
  <div class="stats">
   <div class="stat c1">${ic.fork}<div><b>${dishes.length}</b><span>Plats</span></div></div>
   <div class="stat c2">${ic.folder}<div><b style="color:var(--n)">${cats.length}</b><span>Catégories</span></div></div>
   <div class="stat c3">${ic.eye}<div><b style="color:var(--n)">${d.views===null?dishes.filter(x=>x.available).length:compact(d.views)}</b><span>${d.views===null?'Disponibles':'Consultations'}</span></div></div>
-  <div class="stat c4">${ic.qr}<div><b>1</b><span>QR Code</span></div></div></div>
+  ${d.pending===null?`<div class="stat c4">${ic.qr}<div><b>1</b><span>QR Code</span></div></div>`:`<a class="stat c4" href="#/commandes">${ic.bag}<div><b>${d.pending}</b><span>En attente</span></div></a>`}</div>
  <h2>Actions rapides</h2><div class="quick">
   <a href="#/ajouter"><span class="c1">${ic.plus}</span>Ajouter<br>un plat</a><a href="#/menu"><span class="c2">${ic.grid}</span>Gérer<br>menu</a>
   <a href="#/qr"><span class="c3">${ic.qr}</span>Voir mon<br>QR code</a><a href="#/stats"><span class="c4">${ic.chart}</span>Voir<br>stats</a></div>
  </div>${tabs('tableau')}`);
- $('bell').onclick=()=>say(d.hidden?'Votre menu est masqué au public.':d.days<=3?'Abonnement : '+d.status:'Aucune notification pour le moment.');
+ if(d.pending!==null)pollT=setInterval(()=>{if(document.visibilityState==='visible'&&(location.hash===''||location.hash==='#/'||location.hash==='#/tableau'))route()},30000);
+ $('bell').onclick=()=>say(d.pending>0?d.pending+' commande(s) en attente.':d.hidden?'Votre menu est masqué au public.':d.days<=3?'Abonnement : '+d.status:'Aucune notification pour le moment.');
 }
-function stats(d){
- const l=d.dishes,avg=l.length?Math.round(l.reduce((s,x)=>s+Number(x.price),0)/l.length):0;
+let ofilter='todo';
+const NEXT=o=>({en_attente:[['acceptee','Accepter'],['refusee','Refuser',1]],acceptee:[['en_preparation','En préparation'],['annulee','Annuler',1]],en_preparation:[['prete','Prête'],['annulee','Annuler',1]],prete:[o.mode==='livraison'?['remise','Départ livraison']:['terminee','Remis au client'],['annulee','Annuler',1]],remise:[['terminee','Terminée'],['annulee','Annuler',1]]}[o.status]||[]);
+async function ordersPage(d,mine){
+ if(d.pending===null){show(`${bar('Commandes',backBtn)}<div class="sheet"><p>Les commandes ne sont pas encore installées. Lancez le script du lot C dans Supabase.</p></div>${tabs('commandes')}`);return}
+ const res=await db.from('orders').select('*, order_items(*)').eq('restaurant_id',d.r.id).order('created_at',{ascending:false}).limit(100);
+ if(mine!==turn)return;
+ const all=ok(res),G={todo:['en_attente'],run:['acceptee','en_preparation','prete','remise'],done:['terminee','refusee','annulee']};
+ const cnt=k=>all.filter(o=>G[k].includes(o.status)).length,list=all.filter(o=>G[ofilter].includes(o.status));
+ show(`${bar('Commandes',backBtn)}<div class="sheet">${alertHidden(d)}
+ <div class="chips">${[['todo','À traiter'],['run','En cours'],['done','Terminées']].map(([k,t])=>`<button data-k="${k}" class="${ofilter===k?'on':''}">${t} (${cnt(k)})</button>`).join('')}</div>
+ ${list.map(o=>`<div class="card ord"><div class="line"><b>#${esc(o.token.slice(0,4).toUpperCase())} · ${esc(o.customer_name)}</b><span class="st ${stc(o.status)}">${ST[o.status]}</span></div>
+  <div class="muted">${when(o.created_at)} · ${o.mode==='livraison'?'Livraison':'Retrait'} · <a href="tel:${esc(o.customer_phone)}"><b>${esc(o.customer_phone)}</b></a></div>
+  ${o.address?`<div class="muted">Adresse : ${esc(o.address)}</div>`:''}
+  <div style="margin:8px 0">${(o.order_items||[]).map(i=>`<div class="line"><span>${i.qty} × ${esc(i.name)}</span><span>${fcfa(i.qty*i.price)}</span></div>`).join('')}</div>
+  ${o.note?`<div class="muted">Note : ${esc(o.note)}</div>`:''}
+  <div class="line"><b>Total</b><b>${fcfa(o.total)}</b></div>
+  <div class="acts">${NEXT(o).map(([st,t,bad])=>`<button class="small act ${bad?'alt':''}" data-id="${o.id}" data-s="${st}">${t}</button>`).join('')}</div></div>`).join('')||'<p class="muted">Aucune commande ici pour le moment.</p>'}
+ </div>${tabs('commandes')}`);
+ click('.chips button',(id,b)=>{ofilter=b.dataset.k;route()});
+ click('.act',async(id,b)=>{if(b.classList.contains('alt')&&!confirm('Confirmer : '+b.textContent+' ?'))return;ok(await db.rpc('set_order_status',{p_id:id,p_status:b.dataset.s}));say('Commande mise à jour');route()});
+ pollT=setInterval(()=>{if(document.visibilityState==='visible'&&location.hash==='#/commandes')route()},30000);
+}
+
+const line=(v,lab)=>{const W=320,H=130,p=22,m=Math.max(1,...v),x=i=>p+i*(W-2*p)/Math.max(1,v.length-1),y=a=>H-22-a*(H-44)/m,pts=v.map((a,i)=>x(i)+','+y(a)).join(' ');
+ return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Courbe"><polygon points="${x(0)},${H-22} ${pts} ${x(v.length-1)},${H-22}" fill="#FF690022"/><polyline points="${pts}" fill="none" stroke="#FF6900" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>${v.map((a,i)=>`<circle cx="${x(i)}" cy="${y(a)}" r="3.5" fill="#FF6900"/>`).join('')}<line x1="${p}" y1="${H-22}" x2="${W-p}" y2="${H-22}" stroke="#ddd"/><text x="${p}" y="${H-6}" font-size="10" fill="#777">${lab[0]}</text><text x="${W-p}" y="${H-6}" font-size="10" fill="#777" text-anchor="end">${lab[lab.length-1]}</text><text x="${W-p}" y="12" font-size="10" fill="#777" text-anchor="end">max ${m.toLocaleString('fr-FR')}</text></svg>`};
+const bars=(v,lab)=>{const W=320,H=130,p=22,m=Math.max(1,...v),w=(W-2*p)/v.length;
+ return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Barres">${v.map((a,i)=>{const h=a*(H-44)/m;return `<rect x="${p+i*w+2}" y="${H-22-h}" width="${w-4}" height="${Math.max(h,a?2:0)}" rx="3" fill="#101010"/>`}).join('')}<line x1="${p}" y1="${H-22}" x2="${W-p}" y2="${H-22}" stroke="#ddd"/><text x="${p}" y="${H-6}" font-size="10" fill="#777">${lab[0]}</text><text x="${W-p}" y="${H-6}" font-size="10" fill="#777" text-anchor="end">${lab[lab.length-1]}</text><text x="${W-p}" y="12" font-size="10" fill="#777" text-anchor="end">max ${m}</text></svg>`};
+
+async function stats(d,mine){
+ const l=d.dishes;let ords=null;
+ if(d.pending!==null){const res=await db.from('orders').select('status,total,created_at,order_items(name,qty,price)').eq('restaurant_id',d.r.id).gte('created_at',new Date(Date.now()-30*864e5).toISOString()).order('created_at');ords=res.error?null:res.data}
+ if(mine!==turn)return;
  const row=(a,b)=>`<div class="card line"><span>${a}</span><b>${b}</b></div>`;
- show(`${bar('Statistiques',backBtn)}<div class="sheet">${d.views===null?'':row('Consultations du menu',d.views.toLocaleString('fr-FR'))}${row('Plats',l.length)}${row('Plats disponibles',l.filter(x=>x.available).length)}${row('Plats en vedette',l.filter(x=>x.featured).length)}${row('Catégories',d.cats.length)}${row('Prix moyen',l.length?fcfa(avg):'—')}
+ let top='';
+ if(ords){
+  const key=t=>new Date(t).toLocaleDateString('fr-CA'),days=[...Array(14)].map((_,i)=>new Date(Date.now()-(13-i)*864e5)),keys=days.map(key);
+  const lab=days.map(x=>x.toLocaleDateString('fr-FR',{day:'numeric',month:'short'}));
+  const ok_=ords.filter(o=>o.status!=='refusee'&&o.status!=='annulee'),done=ords.filter(o=>o.status==='terminee');
+  const sales=keys.map(k=>done.filter(o=>key(o.created_at)===k).reduce((a,o)=>a+o.total,0)),nb=keys.map(k=>ok_.filter(o=>key(o.created_at)===k).length);
+  const ca=done.reduce((a,o)=>a+o.total,0),avg=done.length?Math.round(ca/done.length):0;
+  const tp={};ok_.forEach(o=>(o.order_items||[]).forEach(i=>tp[i.name]=(tp[i.name]||0)+i.qty));
+  const tl=Object.entries(tp).sort((a,b)=>b[1]-a[1]).slice(0,5),tm=tl.length?tl[0][1]:1;
+  top=`<div class="kpis"><div class="kpi"><b>${fcfa(ca)}</b><span>Ventes terminées (30 jours)</span></div><div class="kpi"><b>${ok_.length}</b><span>Commandes (30 jours)</span></div><div class="kpi"><b>${done.length?fcfa(avg):'—'}</b><span>Panier moyen</span></div><div class="kpi"><b>${ords.filter(o=>o.status==='en_attente').length}</b><span>En attente</span></div></div>
+  ${ok_.length?`<h2>Ventes par jour (14 jours)</h2><div class="card">${line(sales,lab)}</div><h2>Commandes par jour</h2><div class="card">${bars(nb,lab)}</div><h2>Plats les plus commandés</h2><div class="card">${tl.map(([n,q])=>`<div class="hb"><span>${esc(n)}</span><i style="width:${Math.round(q/tm*50)}%"></i><em>${q}</em></div>`).join('')}</div>`:'<p class="muted">Aucune commande pour le moment. Les graphiques apparaîtront avec les premières commandes.</p>'}
+  <p class="muted">Les ventes comptent seulement les commandes marquées « Terminée ».</p><h2>Votre menu</h2>`}
+ show(`${bar('Statistiques',backBtn)}<div class="sheet">${top}${d.views===null?'':row('Consultations du menu',d.views.toLocaleString('fr-FR'))}${row('Plats',l.length)}${row('Plats disponibles',l.filter(x=>x.available).length)}${row('Catégories',d.cats.length)}
  <p class="muted">${d.views===null?'Les consultations du menu ne sont pas encore comptées.':'Les visites faites avec un compte connecté ne sont pas comptées.'}</p></div>${tabs('tableau')}`);
 }
 
 /* ---------- gestion du menu ---------- */
 function manage(d,editing,adding){
- const {r,cats,dishes}=d,p=dishes.find(x=>x.id===editing)||{},open=!!(p.id||adding);
+ const {r,cats,dishes}=d,p=dishes.find(x=>x.id===editing)||{},open=!!(p.id||adding),cur=(d.images||[]).filter(i=>i.product_id===p.id).sort((a,b)=>a.position-b.position);
  show(`${bar('Mon menu',backBtn)}<div class="sheet">${alertHidden(d)}
  <h2 style="margin-top:0">Mes plats <span class="muted">(${dishes.length})</span></h2>
  ${dishes.map(x=>`<div class="dish">${x.image_url?`<img class="thumb" src="${esc(x.image_url)}" alt="" loading="lazy">`:`<div class="thumb">${ic.fork}</div>`}<div class="txt"><b>${esc(x.name)}</b><p>${fcfa(x.price)}${x.available?'':' · indisponible'}</p><div class="line" style="justify-content:flex-start"><button class="small edit" data-id="${x.id}">Modifier</button><button class="alt small del" data-id="${x.id}">Supprimer</button></div></div></div>`).join('')||'<p class="muted">Aucun plat pour le moment.</p>'}
@@ -288,7 +360,7 @@ function manage(d,editing,adding){
  ${cats.length?`<form id="dish" class="card">${field('name','Nom du plat',p.name,'required maxlength="80"')}
  <label>Description<textarea name="description">${esc(p.description)}</textarea></label>${field('price','Prix en FCFA',p.price,'type="number" min="0" step="1" required inputmode="numeric"')}
  <label>Catégorie<select name="category_id" required>${cats.map(c=>`<option value="${c.id}" ${c.id===p.category_id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>
- ${pick('photo','Photo',p.image_url,'f-photo')}
+ ${d.images===null?pick('photo0','Photo',p.image_url,'f-photo0'):[0,1,2].map(i=>{const c=cur[i];return pick('photo'+i,i?'Photo '+(i+1)+' (facultative)':'Photo principale',c&&c.url,'f-photo'+i)+(c?`<label style="margin:-6px 0 12px"><input type="checkbox" name="rm${i}">Retirer cette photo</label>`:'')}).join('')}
  <label><input type="checkbox" name="available" ${p.available!==false?'checked':''}>Disponible</label><label><input type="checkbox" name="featured" ${p.featured?'checked':''}>En vedette</label>
  <button class="wide">Enregistrer</button><button type="button" class="ghost wide" id="cancel" style="margin-top:8px">Annuler</button></form>`:'<div class="card">Créez d’abord une catégorie (par exemple « Grillades ») plus bas sur cette page.</div>'}</section>
  <h2>Catégories</h2>${cats.map(c=>`<div class="card line">${esc(c.name)}<button class="alt small delc" data-id="${c.id}">Supprimer</button></div>`).join('')}
@@ -302,8 +374,17 @@ function manage(d,editing,adding){
  pickInit();
  form('cat',async v=>{ok(await db.from('categories').insert({restaurant_id:r.id,name:v.name,position:cats.length}));say('Catégorie ajoutée');await again()});
  form('dish',async v=>{const row={restaurant_id:r.id,category_id:v.category_id,name:v.name,description:v.description,price:Number(v.price),available:!!v.available,featured:!!v.featured};
-  if(v.photo.size)row.image_url=await upload(r.id,v.photo);
-  ok(p.id?await db.from('products').update(row).eq('id',p.id):await db.from('products').insert(row));say('Plat enregistré');await again()});
+  if(d.images===null){ /* ancien mode : une seule photo */
+   if(v.photo0.size)row.image_url=await upload(r.id,v.photo0);
+   ok(p.id?await db.from('products').update(row).eq('id',p.id):await db.from('products').insert(row));say('Plat enregistré');return again()}
+  /* 1. on envoie d'abord les nouvelles photos, avant de toucher à la base */
+  const urls=[];for(const i of[0,1,2]){const f=v['photo'+i];urls.push(f&&f.size?await upload(r.id,f):v['rm'+i]?null:(cur[i]&&cur[i].url)||null)}
+  const final=urls.filter(Boolean);row.image_url=final[0]||null;
+  /* 2. on enregistre le plat, puis ses photos */
+  const id=p.id?(ok(await db.from('products').update(row).eq('id',p.id)),p.id):ok(await db.from('products').insert(row).select('id').single()).id;
+  if(final.length)ok(await db.from('product_images').upsert(final.map((url,position)=>({product_id:id,restaurant_id:r.id,url,position})),{onConflict:'product_id,position'}));
+  ok(await db.from('product_images').delete().eq('product_id',id).gte('position',final.length));
+  say('Plat enregistré');await again()});
  click('.delc',async id=>{if(confirm('Supprimer cette catégorie ET tous ses plats ?')){ok(await db.from('categories').delete().eq('id',id));await again()}});
  click('.del',async id=>{if(confirm('Supprimer ce plat ?')){ok(await db.from('products').delete().eq('id',id));await again()}});
  click('.edit',async id=>{await again(id);$('dishform').scrollIntoView()});
@@ -366,28 +447,73 @@ async function menu(slug,mine){
  const [cats,dishes]=(await Promise.all([
   pub.from('categories').select('*').eq('restaurant_id',r.id).order('position').order('name'),
   pub.from('products').select('*').eq('restaurant_id',r.id).order('featured',{ascending:false}).order('name')])).map(ok);
+ const pr=await pub.from('product_images').select('product_id,url,position').eq('restaurant_id',r.id).order('position');
+ const gal=new Map();(pr.error?[]:pr.data).forEach(i=>{if(!gal.has(i.product_id))gal.set(i.product_id,[]);gal.get(i.product_id).push(i.url)});
  if(mine!==turn)return;
  const bg=r.cover_url?`style="background-image:url('${esc(encodeURI(decodeURI(r.cover_url)).replace(/'/g,'%27'))}')"`:'';
- const cart=new Map();let cat='';
+ const cart=new Map();let cat='',oo=false;
+ try{const q2=await pub.rpc('orders_open',{p_slug:slug});oo=!q2.error&&q2.data===true}catch(e){}
  show(`<header class="cover" ${bg}><div class="line" style="margin:0"><button class="icon round" id="back" aria-label="Retour">${ic.back}</button><button class="icon round" id="find" aria-label="Rechercher">${ic.search}</button></div>
  <div>${r.logo_url?`<img class="logoimg" src="${esc(r.logo_url)}" alt="">`:''}<h1>${esc(r.name)}</h1>${r.cuisine?`<div>Restaurant · ${esc(r.cuisine)}</div>`:''}${r.is_open==null?'':`<span class="badge" style="float:right;${r.is_open?'':'background:var(--r)'}">${r.is_open?'Ouvert':'Fermé'}</span>`}<div>${esc([r.address,r.city].filter(Boolean).join(', '))}</div><div>${esc(r.opening_hours)}</div></div></header>
  <div class="sheet" style="padding-bottom:210px"><input id="q" type="search" placeholder="Rechercher un plat" aria-label="Rechercher un plat" hidden style="margin:0 0 12px">
  <div class="chips" id="chips">${[{id:'',name:'Tous'},...cats].map(c=>`<button data-id="${c.id}" class="${c.id?'':'on'}">${esc(c.name)}</button>`).join('')}</div><div id="list"></div><p class="muted">Menu créé avec ${logo.replace('class="logo"','class="logo" style="font-size:1rem"')}</p></div>
  <div class="foot" id="foot"></div>`);
  const foot=()=>{const l=[...cart].map(([id,n])=>({...dishes.find(x=>String(x.id)===id),n})),total=l.reduce((s,x)=>s+x.n*Number(x.price),0);
-  $('foot').innerHTML=(l.length?`<details><summary><b>Ma sélection : ${fcfa(total)}</b></summary>${l.map(x=>`<div class="line" style="margin:6px 0"><span>${x.n} × ${esc(x.name)}</span><button class="alt small minus" data-id="${x.id}" aria-label="Retirer un">−</button></div>`).join('')}<div class="muted">À annoncer au restaurant par téléphone. La commande en ligne n’est pas encore disponible.</div></details>`:'')+(r.phone?`<a class="btn wide" href="tel:${esc(r.phone)}">${ic.phone} Appeler le restaurant</a>`:'');
-  $('foot').hidden=!$('foot').innerHTML;
+  $('foot').innerHTML=(l.length?`<details><summary><b>Ma sélection : ${fcfa(total)}</b></summary>${l.map(x=>`<div class="line" style="margin:6px 0"><span>${x.n} × ${esc(x.name)}</span><button class="alt small minus" data-id="${x.id}" aria-label="Retirer un">−</button></div>`).join('')}${oo?'':'<div class="muted">À annoncer au restaurant par téléphone. La commande en ligne n’est pas disponible pour ce restaurant.</div>'}</details>${oo?`<button class="wide" id="order">Commander · ${fcfa(total)}</button>`:''}`:'')+(r.phone?`<a class="btn wide" href="tel:${esc(r.phone)}">${ic.phone} Appeler le restaurant</a>`:'');
+  $('foot').hidden=!$('foot').innerHTML;if($('order'))$('order').onclick=checkout;
   click('#foot .minus',id=>{const n=cart.get(id)-1;n?cart.set(id,n):cart.delete(id);foot()})};
  const draw=()=>{const t=slugify($('q').value);
   $('list').innerHTML=cats.filter(c=>!cat||String(c.id)===cat).map(c=>{const l=dishes.filter(x=>x.category_id===c.id&&slugify(x.name).includes(t));
-  return l.length?`<h2>${esc(c.name)}</h2>`+l.map(x=>`<article class="dish ${x.available?'':'off'}">${x.image_url?`<img class="thumb" src="${esc(x.image_url)}" alt="" loading="lazy">`:`<div class="thumb">${ic.fork}</div>`}<div class="txt"><b>${x.featured?'★ ':''}${esc(x.name)}</b><p>${esc(x.description)}</p><div class="line"><b>${fcfa(x.price)}</b>${x.available?`<button class="plus add" data-id="${x.id}" aria-label="Ajouter ${esc(x.name)}">${ic.plus}</button>`:'<span class="muted">Indisponible</span>'}</div></div></article>`).join(''):''}).join('')||'<p>Aucun plat trouvé.</p>';
-  click('#list .add',id=>{cart.set(id,(cart.get(id)||0)+1);foot();say('Ajouté à votre sélection')})};
+  return l.length?`<h2>${esc(c.name)}</h2>`+l.map(x=>`<article class="dish ${x.available?'':'off'}" data-id="${x.id}"><div class="thumbw">${x.image_url?`<img class="thumb" src="${esc(x.image_url)}" alt="" loading="lazy">`:`<div class="thumb">${ic.fork}</div>`}${(gal.get(x.id)||[]).length>1?`<span class="more">${gal.get(x.id).length} photos</span>`:''}</div><div class="txt"><b>${x.featured?'★ ':''}${esc(x.name)}</b><p>${esc(x.description)}</p><div class="line"><b>${fcfa(x.price)}</b>${x.available?`<button class="plus add" data-id="${x.id}" aria-label="Ajouter ${esc(x.name)}">${ic.plus}</button>`:'<span class="muted">Indisponible</span>'}</div></div></article>`).join(''):''}).join('')||'<p>Aucun plat trouvé.</p>';
+  click('#list .add',id=>{cart.set(id,(cart.get(id)||0)+1);foot();say('Ajouté à votre sélection')});
+  app.querySelectorAll('#list article').forEach(a=>a.onclick=e=>{if(!e.target.closest('.add'))openDish(a.dataset.id)})};
+ const checkout=()=>{const l=[...cart].map(([id,n])=>({...dishes.find(x=>String(x.id)===id),n})),total=l.reduce((a,x)=>a+x.n*Number(x.price),0);
+  let sv={};try{sv=JSON.parse(localStorage.getItem('mv-cust')||'{}')}catch(e){}
+  const m=document.createElement('div');m.className='modal';
+  m.innerHTML=`<div class="box" style="padding:56px 20px 20px"><button class="icon x" aria-label="Fermer">${ic.plus.replace('<svg ','<svg style="transform:rotate(45deg)" ')}</button><h2 style="margin-top:4px">Ma commande</h2>
+  ${l.map(x=>`<div class="line"><span>${x.n} × ${esc(x.name)}</span><b>${fcfa(x.n*x.price)}</b></div>`).join('')}<div class="line" style="margin:10px 0 16px"><b>Total</b><b>${fcfa(total)}</b></div>
+  <form id="co">${field('name','Votre nom',sv.n,'required minlength="2" maxlength="80" autocomplete="name"')}${field('phone','Votre téléphone',sv.p,'type="tel" required minlength="6" maxlength="20" autocomplete="tel"')}
+  <label>Mode<select name="mode"><option value="retrait">Retrait au restaurant</option><option value="livraison">Livraison organisée avec le restaurant</option></select></label>
+  <div id="adr" hidden>${field('address','Adresse de livraison','','maxlength="200"')}</div>
+  <label>Instructions (facultatif)<textarea name="note" maxlength="300"></textarea></label>
+  <p class="muted">Vous payez directement au restaurant, à la remise. Menivo ne gère pas la livraison : le restaurant vous appelle pour la confirmer.</p>
+  <button class="wide">Envoyer la commande</button></form></div>`;
+  document.body.appendChild(m);m.querySelector('.x').onclick=()=>m.remove();
+  const md=m.querySelector('[name=mode]');md.onchange=()=>{const a=m.querySelector('#adr');a.hidden=md.value!=='livraison';a.querySelector('input').required=md.value==='livraison'};
+  form('co',async v=>{const tok=ok(await pub.rpc('place_order',{p_slug:slug,p_name:v.name,p_phone:v.phone,p_mode:v.mode,p_address:v.address||null,p_note:v.note||null,p_items:l.map(x=>({id:x.id,qty:x.n}))}));
+   try{localStorage.setItem('mv-cust',JSON.stringify({n:v.name,p:v.phone}))}catch(e){}
+   m.remove();go('#/suivi/'+tok)})};
+ const openDish=id=>{const x=dishes.find(y=>String(y.id)===id);if(!x)return;const ph=gal.get(x.id)||(x.image_url?[x.image_url]:[]);
+  const m=document.createElement('div');m.className='modal';
+  m.innerHTML=`<div class="box" role="dialog" aria-label="${esc(x.name)}"><button class="icon x" aria-label="Fermer">${ic.plus.replace('<svg ','<svg style="transform:rotate(45deg)" ')}</button><div class="gal">${ph.length?ph.map(u=>`<img src="${esc(u)}" alt="">`).join(''):`<div class="ph">${ic.fork}</div>`}</div>${ph.length>1?`<div class="dots">${ph.map((_,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div>`:''}
+   <div style="padding:6px 20px 22px"><h2 style="margin:6px 0">${x.featured?'★ ':''}${esc(x.name)}</h2><p class="muted">${esc(x.description)}</p><div class="line"><b style="font-size:1.2rem">${fcfa(x.price)}</b>${x.available?`<button id="dadd">${ic.plus} Ajouter</button>`:'<span class="muted">Indisponible</span>'}</div></div></div>`;
+  document.body.appendChild(m);const close=()=>m.remove();
+  m.onclick=e=>{if(e.target===m)close()};m.querySelector('.x').onclick=close;
+  const g=m.querySelector('.gal');g.onscroll=()=>{const i=Math.round(g.scrollLeft/g.clientWidth);m.querySelectorAll('.dots i').forEach((d,k)=>d.classList.toggle('on',k===i))};
+  const a=m.querySelector('#dadd');if(a)a.onclick=()=>{cart.set(String(x.id),(cart.get(String(x.id))||0)+1);foot();say('Ajouté à votre sélection');close()}};
  draw();foot();
  countView(slug);
  $('q').oninput=draw;
  $('find').onclick=()=>{const q=$('q');q.hidden=!q.hidden;if(q.hidden){q.value='';draw()}else q.focus()};
  $('back').onclick=()=>history.length>1?history.back():go('#/');
  click('#chips button',(id,b)=>{cat=id;app.querySelectorAll('#chips button').forEach(x=>x.classList.toggle('on',x===b));draw()});
+}
+
+/* ---------- suivi de commande (sans compte, par lien secret) ---------- */
+async function track(tok,mine){
+ const res=await pub.rpc('track_order',{p_token:tok});
+ if(mine!==turn)return;
+ const o=res.error?null:res.data;
+ if(!o){show(`<div class="pad">${logo}<h1 style="margin-top:30px">Commande introuvable</h1><p class="muted">Vérifiez le lien que vous avez reçu.</p></div>`);return}
+ const flow=o.mode==='livraison'?['en_attente','acceptee','en_preparation','prete','remise','terminee']:['en_attente','acceptee','en_preparation','prete','terminee'],bad=o.status==='refusee'||o.status==='annulee',idx=flow.indexOf(o.status);
+ const lab={...ST,prete:o.mode==='livraison'?'Prête':'Prête à retirer',acceptee:'Acceptée par le restaurant'};
+ show(`<header class="top">${logo}<span class="st ${stc(o.status)}">${ST[o.status]}</span></header><div class="pad" style="padding-top:0">
+ <h1>${esc(o.restaurant)}</h1><p class="muted">Commande du ${when(o.created_at)} · ${o.mode==='livraison'?'Livraison':'Retrait'}</p>
+ ${bad?`<div class="alert">Cette commande a été ${o.status==='refusee'?'refusée':'annulée'} par le restaurant. Appelez-le pour plus d’informations.</div>`:`<ol class="steps">${flow.map((k,i)=>`<li class="${idx>=0&&(i<idx||o.status==='terminee')?'done':i===idx?'now':''}"><b>${i<idx||o.status==='terminee'?'✓':i+1}</b>${lab[k]}</li>`).join('')}</ol>`}
+ <div class="card">${(o.items||[]).map(i=>`<div class="line"><span>${i.qty} × ${esc(i.name)}</span><span>${fcfa(i.qty*i.price)}</span></div>`).join('')}<div class="line" style="margin-top:8px"><b>Total</b><b>${fcfa(o.total)}</b></div></div>
+ <p class="muted">Paiement directement au restaurant. Cette page se met à jour toute seule.</p>
+ ${o.phone?`<a class="btn wide" href="tel:${esc(o.phone)}">${ic.phone} Appeler le restaurant</a>`:''}</div>`);
+ if(!['terminee','refusee','annulee'].includes(o.status))pollT=setInterval(()=>{if(document.visibilityState==='visible'&&location.hash.startsWith('#/suivi/'))route()},15000);
 }
 
 /* une visite par menu et par session du navigateur, hors comptes connectés */
@@ -401,11 +527,12 @@ async function countView(slug){
 }
 
 /* ---------- navigation ---------- */
-const privatePages={tableau:board,menu:d=>manage(d),ajouter:d=>manage(d,null,true),qr:qrPage,compte:account,stats};
+const privatePages={commandes:ordersPage,tableau:board,menu:d=>manage(d),ajouter:d=>manage(d,null,true),qr:qrPage,compte:account,stats};
 async function route(){
- const mine=++turn,h=location.hash;
+ const mine=++turn,h=location.hash;clearInterval(pollT);
  try{
   if(h.startsWith('#/m/'))return await menu(decodeURIComponent(h.slice(4)),mine);
+  if(h.startsWith('#/suivi/'))return await track(decodeURIComponent(h.slice(8)),mine);
   if(recovering)return newPassword();
   const {session}=ok(await db.auth.getSession());
   if(mine!==turn)return;
@@ -421,6 +548,6 @@ if(!window.supabase||!window.qrcode){app.innerHTML='<div class="page pad"><p>Con
  pub=supabase.createClient(URL_,KEY,{auth:{persistSession:false,autoRefreshToken:false,storageKey:'public'}});
  db.auth.onAuthStateChange(e=>{if(e==='PASSWORD_RECOVERY'){recovering=true;setTimeout(route)}});
  addEventListener('hashchange',()=>{if(location.hash===''||location.hash.startsWith('#/'))route()});
- location.hash.startsWith('#/m/')?route():setTimeout(route,900);
+ (location.hash.startsWith('#/m/')||location.hash.startsWith('#/suivi/'))?route():setTimeout(route,900);
 }
 </script></body></html>
