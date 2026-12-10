@@ -189,7 +189,7 @@ const ic={
 const ST={en_attente:'En attente',acceptee:'Acceptée',refusee:'Refusée',en_preparation:'En préparation',prete:'Prête',remise:'En cours de remise',terminee:'Terminée',annulee:'Annulée',expiree:'Expirée'};
 const stc=x=>x==='terminee'?'g':(x==='refusee'||x==='annulee'||x==='expiree')?'r':'';
 const when=t=>new Date(t).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-let pollT,tickT;
+let pollT,tickT,isAdm=null;
 const cloche='<svg viewBox="0 0 96 70" fill="currentColor" aria-hidden="true"><circle cx="48" cy="9" r="8"/><path d="M10 55c0-23 17-40 38-40s38 17 38 40z"/><path d="M22 46c2-11 9-19 18-22" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/><rect x="2" y="60" width="92" height="9" rx="4.5"/></svg>';
 const logo='<a class="logo" href="#/">Meni<b>vo</b></a>';
 const biglogo=`<div class="biglogo">${cloche}<span class="logo">Meni<b>vo</b></span></div>`;
@@ -278,7 +278,8 @@ async function load(user){
  const end=new Date(sub.ends_at),days=Math.ceil((end-Date.now())/864e5),hidden=r.suspended||+end+3*864e5<Date.now();
  const plan=String(sub.plan).replace(/^./,c=>c.toUpperCase());
  const status=r.suspended?'Compte suspendu':days>0?`Formule ${plan} · ${days} jour${days>1?'s':''} restant${days>1?'s':''}`:hidden?'Abonnement expiré':'Délai de grâce en cours';
- return {user,r,cats,dishes,images,pending,views,plan,end,days,hidden,status,link:here()+'#/m/'+r.slug};
+ if(isAdm===null){try{isAdm=(await db.rpc('menivo_is_admin')).data===true}catch(e){isAdm=false}}
+ return {user,r,cats,dishes,images,pending,views,plan,end,days,hidden,status,adm:isAdm,link:here()+'#/m/'+r.slug};
 }
 const pick=(name,label,cur,id)=>`<div class="pick"><span>${label}</span><label class="pickbtn ${cur?'has':''}" for="${id}">${cur?`<img src="${esc(cur)}" alt="">`:ic.plus}<em>${cur?'Changer la photo':'Ajouter une photo'}</em></label><input class="vh" type="file" id="${id}" name="${name}" accept="image/*"></div>`;
 function pickInit(){app.querySelectorAll('.pick input[type=file]').forEach(i=>i.onchange=()=>{const f=i.files[0];if(!f)return;const b=i.parentNode.querySelector('.pickbtn');b.classList.add('has');
@@ -436,13 +437,14 @@ function account(d){
  <div class="sec">Contact et horaires</div><div class="two">${field('phone','Téléphone',r.phone,'type="tel"')}${field('city','Ville',r.city)}</div>${field('address','Adresse',r.address)}${field('opening_hours','Horaires',r.opening_hours,'placeholder="Tous les jours, 10h à 22h"')}
  <div class="sec">Images</div>${pick('logo','Logo',r.logo_url,'f-logo')}${pick('cover','Photo de couverture',r.cover_url,'f-cover')}
  <button class="wide">Enregistrer</button></form>
+ ${d.adm?'<a class="btn wide" href="#/admin" style="margin-top:14px">Espace administrateur</a>':''}
  <button class="alt wide" id="out" style="margin-top:14px">Se déconnecter</button></div>${tabs('compte')}`);
  pickInit();
  form('resto',async({logo,cover,...row})=>{if(logo.size)row.logo_url=await upload(r.id,logo);if(cover.size)row.cover_url=await upload(r.id,cover);
   if('auto_accept' in row)row.auto_accept=row.auto_accept==='true';
   if('is_open' in row)row.is_open=row.is_open===''?null:row.is_open==='true';
   ok(await db.from('restaurants').update(row).eq('id',r.id));say('Restaurant enregistré');route()});
- $('out').onclick=async()=>{await db.auth.signOut();go('#/')};
+ $('out').onclick=async()=>{await db.auth.signOut();isAdm=null;go('#/')};
 }
 
 /* ---------- 5. menu public ---------- */
@@ -557,6 +559,46 @@ async function track(tok,mine){
  loop();
 }
 
+/* ---------- espace administrateur (réservé, vérifié côté base de données) ---------- */
+let aq='';
+async function adminPage(d,mine){
+ let list;
+ try{list=ok(await db.rpc('admin_overview'))}catch(e){show(`${bar('Administration',backBtn)}<div class="sheet"><p>Cet espace est réservé aux administrateurs. Le script du lot E doit être installé dans Supabase, et votre compte doit être administrateur.</p></div>${tabs('compte')}`);return}
+ if(mine!==turn)return;
+ const now=Date.now();
+ list.forEach(x=>{const days=x.ends_at?Math.ceil((new Date(x.ends_at)-now)/864e5):-99;x.days=days;
+  x.state=x.suspended?'Suspendu':!x.ends_at?'Sans abonnement':days>0?'Actif':new Date(x.ends_at).getTime()+3*864e5>now?'Délai de grâce':'Expiré';
+  x.cls=x.state==='Actif'?'g':x.state==='Délai de grâce'?'':'r'});
+ const n=f=>list.filter(f).length;
+ show(`${bar('Administration',backBtn)}<div class="sheet">
+ <div class="stats">
+  <div class="stat c1">${ic.fork}<div><b>${list.length}</b><span>Restaurants</span></div></div>
+  <div class="stat c2">${ic.folder}<div><b style="color:var(--n)">${n(x=>x.state==='Actif')}</b><span>Actifs</span></div></div>
+  <div class="stat c3">${ic.eye}<div><b style="color:var(--n)">${n(x=>x.state==='Délai de grâce'||x.state==='Expiré'||x.state==='Sans abonnement')}</b><span>À relancer</span></div></div>
+  <div class="stat c4">${ic.bag}<div><b>${n(x=>x.suspended)}</b><span>Suspendus</span></div></div></div>
+ <input id="aq" type="search" placeholder="Rechercher un restaurant" aria-label="Rechercher un restaurant" value="${esc(aq)}" style="margin:12px 0">
+ <div id="alist"></div></div>${tabs('compte')}`);
+ const draw=()=>{const t=slugify(aq);
+  $('alist').innerHTML=list.filter(x=>slugify([x.name,x.city,x.email,x.phone].join(' ')).includes(t)).map(x=>`<div class="card ord">
+  <div class="line"><b>${esc(x.name)}</b><span class="st ${x.cls}">${x.state}</span></div>
+  <div class="muted">${esc([x.city,x.email].filter(Boolean).join(' · '))}</div>
+  <div class="muted">${x.phone?`<a href="tel:${esc(x.phone)}"><b>${esc(x.phone)}</b></a> · `:''}${x.dishes} plat${x.dishes>1?'s':''} · ${x.orders} commande${x.orders>1?'s':''}</div>
+  <div class="line" style="margin:8px 0"><span>Formule ${esc(String(x.plan||'aucune').replace(/^./,c=>c.toUpperCase()))}</span><b>${x.ends_at?(x.days>0?x.days+' jour'+(x.days>1?'s':'')+' restant'+(x.days>1?'s':''):'Fini le '+new Date(x.ends_at).toLocaleDateString('fr-FR')):'—'}</b></div>
+  <details><summary><b>Abonnement</b></summary><div class="two" style="margin-top:8px">
+   <label>Formule<select class="ap">${['starter','pro','business'].map(p=>`<option value="${p}" ${x.plan===p?'selected':''}>${p[0].toUpperCase()+p.slice(1)}</option>`).join('')}</select></label>
+   <label>Ajouter<select class="ad">${[[30,'30 jours'],[90,'90 jours'],[180,'180 jours'],[365,'365 jours'],[0,'Changer la formule seulement']].map(([v,t])=>`<option value="${v}">${t}</option>`).join('')}</select></label></div>
+   <button class="small asub" data-id="${x.id}" data-n="${esc(x.name)}">Valider l’abonnement</button></details>
+  <div class="acts"><button class="small act susp ${x.suspended?'':'alt'}" data-id="${x.id}" data-v="${x.suspended?0:1}" data-n="${esc(x.name)}">${x.suspended?'Réactiver':'Suspendre'}</button>
+  <a class="btn small" href="#/m/${esc(x.slug)}">Voir le menu</a></div></div>`).join('')||'<p class="muted">Aucun restaurant trouvé.</p>';
+  click('.asub',async(id,b)=>{const box=b.closest('details'),p=box.querySelector('.ap').value,days=+box.querySelector('.ad').value;
+   if(!confirm(`${b.dataset.n} : formule ${p}${days?`, ${days} jours en plus`:' (sans jours en plus)'} ?`))return;
+   ok(await db.rpc('admin_set_subscription',{p_id:id,p_plan:p,p_days:days}));say('Abonnement mis à jour');route()});
+  click('.susp',async(id,b)=>{const v=b.dataset.v==='1';if(!confirm(`${v?'Suspendre':'Réactiver'} ${b.dataset.n} ?`))return;
+   ok(await db.rpc('admin_set_suspended',{p_id:id,p_value:v}));say(v?'Restaurant suspendu':'Restaurant réactivé');route()})};
+ draw();
+ $('aq').oninput=e=>{aq=e.target.value;draw()};
+}
+
 /* ---------- pages légales ---------- */
 function legal(terms){
  const priv=`<h1>Politique de confidentialité</h1><p class="muted">Dernière mise à jour : 10 décembre 2026</p>
@@ -600,7 +642,7 @@ async function countView(slug){
 }
 
 /* ---------- navigation ---------- */
-const privatePages={commandes:ordersPage,tableau:board,menu:d=>manage(d),ajouter:d=>manage(d,null,true),qr:qrPage,compte:account,stats};
+const privatePages={admin:adminPage,commandes:ordersPage,tableau:board,menu:d=>manage(d),ajouter:d=>manage(d,null,true),qr:qrPage,compte:account,stats};
 async function route(){
  const mine=++turn,h=location.hash;clearInterval(pollT);clearInterval(tickT);
  try{
