@@ -440,7 +440,7 @@ function account(d){
   <div class="newo" id="payamt" style="margin-top:10px"></div>
   <label>Payé avec<select name="method"><option value="orange">Orange Money</option><option value="wave">Wave</option></select></label>
   ${field('sender_phone','Numéro qui a envoyé l’argent','','type="tel" inputmode="tel" required minlength="6" maxlength="20"')}
-  ${field('reference','Référence de la transaction (dans le SMS de confirmation)','','maxlength="40"')}
+  ${field('reference','Numéro ID de la transaction (facultatif)','','maxlength="40" placeholder="Ex. : le code reçu par SMS"')}<p class="muted" style="margin:6px 0 0">Vous le trouvez dans le SMS reçu après le paiement.</p>
   <button class="wide">Envoyer ma demande</button></form></details>
   ${d.pays.length?`<div class="sec">Mes demandes de paiement</div>${d.pays.map(p=>`<div class="card line"><div><b>${p.months} mois · ${esc(String(p.plan).replace(/^./,c=>c.toUpperCase()))}</b><div class="muted" style="font-size:.82rem">${fcfa(p.amount)} · ${when(p.created_at)}</div></div><span class="st ${PS[p.status][1]}">${PS[p.status][0]}</span></div>`).join('')}`:''}`:'';
  show(`${bar('Mon compte',backBtn)}<div class="sheet">
@@ -595,7 +595,7 @@ async function adminPage(d,mine){
  const waiting=(pay||[]).filter(x=>x.status==='en_attente'),past=(pay||[]).filter(x=>x.status!=='en_attente');
  const paySec=pay===null?'<p class="muted">Les demandes de paiement ne sont pas installées : lancez le script du lot G dans Supabase.</p>':`<div class="sec">Paiements à vérifier (${waiting.length})</div>${waiting.map(x=>`<div class="card pcard"><div class="line"><b>${esc(x.restaurant)}</b><span class="st">${when(x.created_at)}</span></div>
   <div style="margin:6px 0"><b>${fcfa(x.amount)}</b> attendus · Formule ${esc(cap(x.plan))}, ${x.months} mois</div>
-  <div class="muted">Payé avec ${MT[x.method]||esc(x.method)} depuis ${esc(x.sender_phone)}</div><div class="muted">Référence : ${esc(x.reference||'non indiquée')}</div>
+  <div class="muted">Payé avec ${MT[x.method]||esc(x.method)} depuis ${esc(x.sender_phone)}</div><div class="muted">Numéro ID : ${esc(x.reference||'non indiqué')}</div>
   <div class="acts"><button class="small act pdec" data-id="${x.id}" data-c="1" data-n="${esc(x.restaurant)}" data-a="${x.amount}">Confirmer et activer</button><button class="small act alt pdec" data-id="${x.id}" data-c="0" data-n="${esc(x.restaurant)}" data-a="${x.amount}">Refuser</button></div></div>`).join('')||'<p class="muted">Aucun paiement à vérifier.</p>'}
   ${past.length?`<details style="margin:8px 0"><summary class="muted">Historique (${past.length})</summary>${past.map(x=>`<div class="line muted" style="margin:6px 0"><span>${esc(x.restaurant)} · ${fcfa(x.amount)}</span><span class="st ${x.status==='confirmee'?'g':'r'}">${x.status==='confirmee'?'Confirmée':'Refusée'}</span></div>`).join('')}</details>`:''}`;
  show(`${bar('Administration',backBtn)}<div class="sheet">
