@@ -281,8 +281,11 @@ async function load(user){
  let plans=null,payInfo=null;
  try{const pr=await db.from('plans').select('*').order('position');if(!pr.error)plans=pr.data;
   const sr=await db.from('site_settings').select('*').eq('key','pay_info').maybeSingle();if(!sr.error)payInfo=sr.data?.value||''}catch(e){}
+ let pays=null,payPending=0;
+ try{const q=await db.from('payment_requests').select('*').eq('restaurant_id',r.id).order('created_at',{ascending:false}).limit(5);if(!q.error)pays=q.data}catch(e){}
  if(isAdm===null){try{isAdm=(await db.rpc('menivo_is_admin')).data===true}catch(e){isAdm=false}}
- return {user,r,cats,dishes,images,pending,views,plan,end,days,hidden,status,adm:isAdm,plans,payInfo,link:here()+'#/m/'+r.slug};
+ if(isAdm){try{const a=await db.rpc('admin_payments');if(!a.error)payPending=a.data.filter(x=>x.status==='en_attente').length}catch(e){}}
+ return {user,r,cats,dishes,images,pending,views,plan,end,days,hidden,status,adm:isAdm,plans,payInfo,pays,payPending,link:here()+'#/m/'+r.slug};
 }
 const pick=(name,label,cur,id)=>`<div class="pick"><span>${label}</span><label class="pickbtn ${cur?'has':''}" for="${id}">${cur?`<img src="${esc(cur)}" alt="">`:ic.plus}<em>${cur?'Changer la photo':'Ajouter une photo'}</em></label><input class="vh" type="file" id="${id}" name="${name}" accept="image/*"></div>`;
 function pickInit(){app.querySelectorAll('.pick input[type=file]').forEach(i=>i.onchange=()=>{const f=i.files[0];if(!f)return;const b=i.parentNode.querySelector('.pickbtn');b.classList.add('has');
@@ -296,7 +299,7 @@ const alertHidden=d=>d.hidden?'<div class="alert">Votre menu est actuellement ma
 function board(d){
  const {r,cats,dishes}=d;
  show(`${bar('Tableau de bord',`<a class="icon btn" style="background:none" href="#/compte" aria-label="Mon compte">${ic.burger}</a>`,`<button class="icon" id="bell" aria-label="Notifications">${ic.bell}</button>`)}
- <div class="sheet">${alertHidden(d)}${d.pending>0?`<a class="newo" href="#/commandes">${d.pending} commande${d.pending>1?'s':''} en attente. Touchez pour répondre.</a>`:''}
+ <div class="sheet">${alertHidden(d)}${d.payPending>0?`<a class="newo" href="#/admin">${d.payPending} paiement${d.payPending>1?'s':''} d’abonnement à vérifier. Touchez pour voir.</a>`:''}${d.pending>0?`<a class="newo" href="#/commandes">${d.pending} commande${d.pending>1?'s':''} en attente. Touchez pour répondre.</a>`:''}
  <div class="who">${r.logo_url?`<img class="ava" src="${esc(r.logo_url)}" alt="">`:`<div class="ava">${esc(r.name[0])}</div>`}<div><h2>${esc(r.name)}</h2><div class="muted">${esc([r.address,r.city].filter(Boolean).join(', '))}</div><div style="font-size:.85rem"><span class="dot ${d.days>0&&!d.hidden?'':'bad'}"></span>${esc(d.status)}</div></div></div>
  ${'is_open' in r?`<div class="card line" style="align-items:center"><div><b>${r.is_open===false?'Restaurant fermé':'Restaurant ouvert'}</b><div class="muted" style="font-size:.82rem">${r.is_open===false?'Les clients ne peuvent plus commander.':'Les clients peuvent commander.'}</div></div><button class="small ${r.is_open===false?'':'alt'}" id="tog">${r.is_open===false?'Ouvrir':'Fermer'}</button></div>`:''}
  <div class="stats">
@@ -429,12 +432,23 @@ async function qrPage(d,mine){
 function account(d){
  const {r,user}=d,days=Math.max(0,d.days),plan=String(d.plan).replace(/^./,c=>c.toUpperCase());
  const state=r.suspended?'Compte suspendu':d.days>0?'Actif':d.hidden?'Expiré':'Délai de grâce';
+ const PS={en_attente:['En vérification',''],confirmee:['Confirmée','g'],refusee:['Refusée','r']};
+ const okPlans=(d.plans||[]).filter(p=>p.price!=null);
+ const payBox=d.pays!==null&&okPlans.length?`<details class="card" style="margin-top:10px"><summary><b>J’ai payé mon abonnement</b></summary>
+  <form id="payf"><label>Formule<select name="plan">${okPlans.map(p=>`<option value="${p.code}" ${String(d.plan).toLowerCase()===p.code?'selected':''}>${esc(p.label)}</option>`).join('')}</select></label>
+  <label>Durée<select name="months">${[[1,'1 mois'],[3,'3 mois'],[6,'6 mois'],[12,'12 mois']].map(([v,t])=>`<option value="${v}">${t}</option>`).join('')}</select></label>
+  <div class="newo" id="payamt" style="margin-top:10px"></div>
+  <label>Payé avec<select name="method"><option value="orange">Orange Money</option><option value="wave">Wave</option></select></label>
+  ${field('sender_phone','Numéro qui a envoyé l’argent','','type="tel" inputmode="tel" required minlength="6" maxlength="20"')}
+  ${field('reference','Référence de la transaction (dans le SMS de confirmation)','','maxlength="40"')}
+  <button class="wide">Envoyer ma demande</button></form></details>
+  ${d.pays.length?`<div class="sec">Mes demandes de paiement</div>${d.pays.map(p=>`<div class="card line"><div><b>${p.months} mois · ${esc(String(p.plan).replace(/^./,c=>c.toUpperCase()))}</b><div class="muted" style="font-size:.82rem">${fcfa(p.amount)} · ${when(p.created_at)}</div></div><span class="st ${PS[p.status][1]}">${PS[p.status][0]}</span></div>`).join('')}`:''}`:'';
  show(`${bar('Mon compte',backBtn)}<div class="sheet">
  <div class="prof">${r.logo_url?`<img class="ava" src="${esc(r.logo_url)}" alt="">`:`<div class="ava">${esc(r.name[0]||'?')}</div>`}<div style="min-width:0"><h2 style="margin:0;font-size:1.25rem">${esc(r.name)}</h2><div class="muted" style="word-break:break-all">${esc(user.email)}</div></div></div>
  <div class="subc"><span class="pill">${state}</span><div class="big">${days} <small>jour${days>1?'s':''} restant${days>1?'s':''}</small></div><div>Formule ${esc(plan)}</div>
   <div class="meta"><span>Fin de période</span><b>${d.end.toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})}</b></div></div>
  ${d.plans?`<div class="sec">Formules et tarifs</div>${d.plans.map(p=>`<div class="card line" style="${String(d.plan).toLowerCase()===p.code?'border:2px solid var(--o)':''}"><div><b>${esc(p.label)}</b>${String(d.plan).toLowerCase()===p.code?' <span class="st">Votre formule</span>':''}${p.description?`<div class="muted" style="font-size:.82rem">${esc(p.description)}</div>`:''}</div><b>${p.price==null?'Bientôt':fcfa(p.price)+' / mois'}</b></div>`).join('')}
- <div class="sec">Comment payer</div><div class="card"><div style="white-space:pre-line">${d.payInfo?esc(d.payInfo):'Les modalités de paiement seront communiquées bientôt.'}</div><p class="muted" style="margin:8px 0 0">Après votre paiement, l’administrateur active votre abonnement. Le paiement en ligne automatique n’est pas encore disponible.</p></div>`:`<p class="muted" style="margin-top:10px">Le paiement en ligne de l’abonnement n’est pas encore disponible.</p>`}
+ <div class="sec">Comment payer</div><div class="card"><div style="white-space:pre-line">${d.payInfo?esc(d.payInfo):'Les modalités de paiement seront communiquées bientôt.'}</div><p class="muted" style="margin:8px 0 0">Après votre paiement, l’administrateur active votre abonnement. Le paiement en ligne automatique n’est pas encore disponible.</p></div>${payBox}`:`<p class="muted" style="margin-top:10px">Le paiement en ligne de l’abonnement n’est pas encore disponible.</p>`}
  <form id="resto"><div class="sec">Mon restaurant</div>${field('name','Nom',r.name,'required minlength="2" maxlength="80"')}
  ${'cuisine' in r?`${'auto_accept' in r?`<label>Commandes<select name="auto_accept">${[['false','Je réponds moi-même à chaque commande'],['true','Accepter automatiquement']].map(([v,t])=>`<option value="${v}" ${String(!!r.auto_accept)===v?'selected':''}>${t}</option>`).join('')}</select></label>`:''}
  ${field('cuisine','Type de cuisine',r.cuisine,'maxlength="80" placeholder="Cuisine africaine"')}<label>Statut affiché sur le menu<select name="is_open">${[['','Ne pas afficher'],['true','Ouvert'],['false','Fermé']].map(([v,t])=>`<option value="${v}" ${String(r.is_open??'')===v?'selected':''}>${t}</option>`).join('')}</select></label>`:''}
@@ -444,6 +458,8 @@ function account(d){
  ${d.adm?'<a class="btn wide" href="#/admin" style="margin-top:14px">Espace administrateur</a>':''}
  <button class="alt wide" id="out" style="margin-top:14px">Se déconnecter</button></div>${tabs('compte')}`);
  pickInit();
+ if($('payf')){const q=s=>$('payf').querySelector(s),upd=()=>{const p=d.plans.find(x=>x.code===q('[name=plan]').value);$('payamt').textContent=p&&p.price!=null?'Montant à payer : '+fcfa(p.price*+q('[name=months]').value):''};$('payf').onchange=upd;upd();
+  form('payf',async v=>{ok(await db.rpc('request_payment',{p_plan:v.plan,p_months:+v.months,p_method:v.method,p_phone:v.sender_phone,p_ref:v.reference||''}));say('Merci ! Nous vérifions votre paiement.');route()})}
  form('resto',async({logo,cover,...row})=>{if(logo.size)row.logo_url=await upload(r.id,logo);if(cover.size)row.cover_url=await upload(r.id,cover);
   if('auto_accept' in row)row.auto_accept=row.auto_accept==='true';
   if('is_open' in row)row.is_open=row.is_open===''?null:row.is_open==='true';
@@ -569,17 +585,26 @@ async function adminPage(d,mine){
  let list;
  try{list=ok(await db.rpc('admin_overview'))}catch(e){show(`${bar('Administration',backBtn)}<div class="sheet"><p>Cet espace est réservé aux administrateurs. Le script du lot E doit être installé dans Supabase, et votre compte doit être administrateur.</p></div>${tabs('compte')}`);return}
  if(mine!==turn)return;
+ let pay=null;try{const q=await db.rpc('admin_payments');if(!q.error)pay=q.data}catch(e){}
  const now=Date.now();
  list.forEach(x=>{const days=x.ends_at?Math.ceil((new Date(x.ends_at)-now)/864e5):-99;x.days=days;
   x.state=x.suspended?'Suspendu':!x.ends_at?'Sans abonnement':days>0?'Actif':new Date(x.ends_at).getTime()+3*864e5>now?'Délai de grâce':'Expiré';
   x.cls=x.state==='Actif'?'g':x.state==='Délai de grâce'?'':'r'});
  const n=f=>list.filter(f).length;
+ const MT={orange:'Orange Money',wave:'Wave'},cap=x=>String(x).replace(/^./,c=>c.toUpperCase());
+ const waiting=(pay||[]).filter(x=>x.status==='en_attente'),past=(pay||[]).filter(x=>x.status!=='en_attente');
+ const paySec=pay===null?'<p class="muted">Les demandes de paiement ne sont pas installées : lancez le script du lot G dans Supabase.</p>':`<div class="sec">Paiements à vérifier (${waiting.length})</div>${waiting.map(x=>`<div class="card pcard"><div class="line"><b>${esc(x.restaurant)}</b><span class="st">${when(x.created_at)}</span></div>
+  <div style="margin:6px 0"><b>${fcfa(x.amount)}</b> attendus · Formule ${esc(cap(x.plan))}, ${x.months} mois</div>
+  <div class="muted">Payé avec ${MT[x.method]||esc(x.method)} depuis ${esc(x.sender_phone)}</div><div class="muted">Référence : ${esc(x.reference||'non indiquée')}</div>
+  <div class="acts"><button class="small act pdec" data-id="${x.id}" data-c="1" data-n="${esc(x.restaurant)}" data-a="${x.amount}">Confirmer et activer</button><button class="small act alt pdec" data-id="${x.id}" data-c="0" data-n="${esc(x.restaurant)}" data-a="${x.amount}">Refuser</button></div></div>`).join('')||'<p class="muted">Aucun paiement à vérifier.</p>'}
+  ${past.length?`<details style="margin:8px 0"><summary class="muted">Historique (${past.length})</summary>${past.map(x=>`<div class="line muted" style="margin:6px 0"><span>${esc(x.restaurant)} · ${fcfa(x.amount)}</span><span class="st ${x.status==='confirmee'?'g':'r'}">${x.status==='confirmee'?'Confirmée':'Refusée'}</span></div>`).join('')}</details>`:''}`;
  show(`${bar('Administration',backBtn)}<div class="sheet">
  <div class="stats">
   <div class="stat c1">${ic.fork}<div><b>${list.length}</b><span>Restaurants</span></div></div>
   <div class="stat c2">${ic.folder}<div><b style="color:var(--n)">${n(x=>x.state==='Actif')}</b><span>Actifs</span></div></div>
   <div class="stat c3">${ic.eye}<div><b style="color:var(--n)">${n(x=>x.state==='Délai de grâce'||x.state==='Expiré'||x.state==='Sans abonnement')}</b><span>À relancer</span></div></div>
   <div class="stat c4">${ic.bag}<div><b>${n(x=>x.suspended)}</b><span>Suspendus</span></div></div></div>
+ ${paySec}
  ${d.plans?`<details class="card" style="margin-top:12px"><summary><b>Tarifs et paiement</b></summary>
   <form id="plansf">${d.plans.map(p=>`<div class="sec">${esc(p.label)}</div>${field('price_'+p.code,'Prix par mois en FCFA (vide = bientôt)',p.price,'type="number" min="0" step="1" inputmode="numeric"')}${field('desc_'+p.code,'Description courte',p.description,'maxlength="300"')}`).join('')}
   <div class="sec">Comment payer</div><label>Texte affiché aux restaurants<textarea name="pay_info" maxlength="600" placeholder="Ex. : Envoyez le montant par Orange Money au numéro … au nom de …">${esc(d.payInfo||'')}</textarea></label>
@@ -606,6 +631,8 @@ async function adminPage(d,mine){
  form('plansf',async v=>{for(const p of d.plans){const raw=String(v['price_'+p.code]??'').trim();
    ok(await db.rpc('admin_set_plan',{p_code:p.code,p_price:raw===''?null:Math.round(Number(raw)),p_description:v['desc_'+p.code]||''}))}
   ok(await db.rpc('admin_set_setting',{p_key:'pay_info',p_value:v.pay_info||''}));say('Tarifs enregistrés');route()});
+ click('.pdec',async(id,b)=>{const c=b.dataset.c==='1';if(!confirm(c?`Avez-vous bien reçu ${fcfa(b.dataset.a)} de ${b.dataset.n} sur Orange Money ou Wave ? L’abonnement sera activé.`:`Refuser la demande de ${b.dataset.n} ?`))return;
+  ok(await db.rpc('admin_decide_payment',{p_id:id,p_confirm:c}));say(c?'Abonnement activé':'Demande refusée');route()});
  draw();
  $('aq').oninput=e=>{aq=e.target.value;draw()};
 }
