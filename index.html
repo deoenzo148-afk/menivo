@@ -316,7 +316,7 @@ function board(d){
  $('bell').onclick=()=>say(d.pending>0?d.pending+' commande(s) en attente.':d.hidden?'Votre menu est masqué au public.':d.days<=3?'Abonnement : '+d.status:'Aucune notification pour le moment.');
 }
 let ofilter='todo';
-const NEXT=o=>({en_attente:[['acceptee','Accepter'],['refusee','Refuser',1]],acceptee:[['en_preparation','En préparation'],['annulee','Annuler',1]],en_preparation:[['prete','Prête'],['annulee','Annuler',1]],prete:[o.mode==='livraison'?['remise','Départ livraison']:['terminee','Remis au client'],['annulee','Annuler',1]],remise:[['terminee','Terminée'],['annulee','Annuler',1]]}[o.status]||[]);
+const NEXT=o=>({en_attente:[['acceptee','Accepter'],['refusee','Refuser',1]],acceptee:[['prete','Prête'],['annulee','Annuler',1]],en_preparation:[['prete','Prête'],['annulee','Annuler',1]],prete:[['terminee','Terminée'],['annulee','Annuler',1]],remise:[['terminee','Terminée'],['annulee','Annuler',1]]}[o.status]||[]);
 async function ordersPage(d,mine){
  if(d.pending===null){show(`${bar('Commandes',backBtn)}<div class="sheet"><p>Les commandes ne sont pas encore installées. Lancez le script du lot C dans Supabase.</p></div>${tabs('commandes')}`);return}
  const res=await db.from('orders').select('*, order_items(*)').eq('restaurant_id',d.r.id).order('created_at',{ascending:false}).limit(100);
@@ -543,7 +543,7 @@ async function track(tok,mine){
  const call=o.phone?`<a class="btn wide" href="tel:${esc(o.phone)}">${ic.phone} Appeler le restaurant</a>`:'';
  const render=()=>{
   shown=o.status;
-  const flow=o.mode==='livraison'?['en_attente','acceptee','en_preparation','prete','remise','terminee']:['en_attente','acceptee','en_preparation','prete','terminee'],idx=flow.indexOf(o.status);
+  const flow=['en_attente','acceptee','prete','terminee'],cs=o.status==='en_preparation'?'acceptee':o.status==='remise'?'prete':o.status,idx=flow.indexOf(cs);
   const lab={...ST,en_attente:'Commande envoyée',prete:o.mode==='livraison'?'Prête':'Prête à retirer',acceptee:'Acceptée par le restaurant'};
   const bad={refusee:'Le restaurant a refusé cette commande. Appelez-le pour plus d’informations.',annulee:'Cette commande a été annulée.',expiree:'Le restaurant n’a pas répondu à temps. Votre commande a expiré. Vous pouvez l’appeler ou réessayer.'}[o.status];
   const wait=o.status==='en_attente';
