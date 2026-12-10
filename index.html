@@ -278,8 +278,11 @@ async function load(user){
  const end=new Date(sub.ends_at),days=Math.ceil((end-Date.now())/864e5),hidden=r.suspended||+end+3*864e5<Date.now();
  const plan=String(sub.plan).replace(/^./,c=>c.toUpperCase());
  const status=r.suspended?'Compte suspendu':days>0?`Formule ${plan} · ${days} jour${days>1?'s':''} restant${days>1?'s':''}`:hidden?'Abonnement expiré':'Délai de grâce en cours';
+ let plans=null,payInfo=null;
+ try{const pr=await db.from('plans').select('*').order('position');if(!pr.error)plans=pr.data;
+  const sr=await db.from('site_settings').select('*').eq('key','pay_info').maybeSingle();if(!sr.error)payInfo=sr.data?.value||''}catch(e){}
  if(isAdm===null){try{isAdm=(await db.rpc('menivo_is_admin')).data===true}catch(e){isAdm=false}}
- return {user,r,cats,dishes,images,pending,views,plan,end,days,hidden,status,adm:isAdm,link:here()+'#/m/'+r.slug};
+ return {user,r,cats,dishes,images,pending,views,plan,end,days,hidden,status,adm:isAdm,plans,payInfo,link:here()+'#/m/'+r.slug};
 }
 const pick=(name,label,cur,id)=>`<div class="pick"><span>${label}</span><label class="pickbtn ${cur?'has':''}" for="${id}">${cur?`<img src="${esc(cur)}" alt="">`:ic.plus}<em>${cur?'Changer la photo':'Ajouter une photo'}</em></label><input class="vh" type="file" id="${id}" name="${name}" accept="image/*"></div>`;
 function pickInit(){app.querySelectorAll('.pick input[type=file]').forEach(i=>i.onchange=()=>{const f=i.files[0];if(!f)return;const b=i.parentNode.querySelector('.pickbtn');b.classList.add('has');
@@ -430,7 +433,8 @@ function account(d){
  <div class="prof">${r.logo_url?`<img class="ava" src="${esc(r.logo_url)}" alt="">`:`<div class="ava">${esc(r.name[0]||'?')}</div>`}<div style="min-width:0"><h2 style="margin:0;font-size:1.25rem">${esc(r.name)}</h2><div class="muted" style="word-break:break-all">${esc(user.email)}</div></div></div>
  <div class="subc"><span class="pill">${state}</span><div class="big">${days} <small>jour${days>1?'s':''} restant${days>1?'s':''}</small></div><div>Formule ${esc(plan)}</div>
   <div class="meta"><span>Fin de période</span><b>${d.end.toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})}</b></div></div>
- <p class="muted" style="margin-top:10px">Le paiement en ligne de l’abonnement n’est pas encore disponible.</p>
+ ${d.plans?`<div class="sec">Formules et tarifs</div>${d.plans.map(p=>`<div class="card line" style="${String(d.plan).toLowerCase()===p.code?'border:2px solid var(--o)':''}"><div><b>${esc(p.label)}</b>${String(d.plan).toLowerCase()===p.code?' <span class="st">Votre formule</span>':''}${p.description?`<div class="muted" style="font-size:.82rem">${esc(p.description)}</div>`:''}</div><b>${p.price==null?'Bientôt':fcfa(p.price)+' / mois'}</b></div>`).join('')}
+ <div class="sec">Comment payer</div><div class="card"><div style="white-space:pre-line">${d.payInfo?esc(d.payInfo):'Les modalités de paiement seront communiquées bientôt.'}</div><p class="muted" style="margin:8px 0 0">Après votre paiement, l’administrateur active votre abonnement. Le paiement en ligne automatique n’est pas encore disponible.</p></div>`:`<p class="muted" style="margin-top:10px">Le paiement en ligne de l’abonnement n’est pas encore disponible.</p>`}
  <form id="resto"><div class="sec">Mon restaurant</div>${field('name','Nom',r.name,'required minlength="2" maxlength="80"')}
  ${'cuisine' in r?`${'auto_accept' in r?`<label>Commandes<select name="auto_accept">${[['false','Je réponds moi-même à chaque commande'],['true','Accepter automatiquement']].map(([v,t])=>`<option value="${v}" ${String(!!r.auto_accept)===v?'selected':''}>${t}</option>`).join('')}</select></label>`:''}
  ${field('cuisine','Type de cuisine',r.cuisine,'maxlength="80" placeholder="Cuisine africaine"')}<label>Statut affiché sur le menu<select name="is_open">${[['','Ne pas afficher'],['true','Ouvert'],['false','Fermé']].map(([v,t])=>`<option value="${v}" ${String(r.is_open??'')===v?'selected':''}>${t}</option>`).join('')}</select></label>`:''}
@@ -576,6 +580,10 @@ async function adminPage(d,mine){
   <div class="stat c2">${ic.folder}<div><b style="color:var(--n)">${n(x=>x.state==='Actif')}</b><span>Actifs</span></div></div>
   <div class="stat c3">${ic.eye}<div><b style="color:var(--n)">${n(x=>x.state==='Délai de grâce'||x.state==='Expiré'||x.state==='Sans abonnement')}</b><span>À relancer</span></div></div>
   <div class="stat c4">${ic.bag}<div><b>${n(x=>x.suspended)}</b><span>Suspendus</span></div></div></div>
+ ${d.plans?`<details class="card" style="margin-top:12px"><summary><b>Tarifs et paiement</b></summary>
+  <form id="plansf">${d.plans.map(p=>`<div class="sec">${esc(p.label)}</div>${field('price_'+p.code,'Prix par mois en FCFA (vide = bientôt)',p.price,'type="number" min="0" step="1" inputmode="numeric"')}${field('desc_'+p.code,'Description courte',p.description,'maxlength="300"')}`).join('')}
+  <div class="sec">Comment payer</div><label>Texte affiché aux restaurants<textarea name="pay_info" maxlength="600" placeholder="Ex. : Envoyez le montant par Orange Money au numéro … au nom de …">${esc(d.payInfo||'')}</textarea></label>
+  <button class="wide">Enregistrer les tarifs</button></form></details>`:'<p class="muted">Les tarifs ne sont pas installés : lancez le script du lot F dans Supabase.</p>'}
  <input id="aq" type="search" placeholder="Rechercher un restaurant" aria-label="Rechercher un restaurant" value="${esc(aq)}" style="margin:12px 0">
  <div id="alist"></div></div>${tabs('compte')}`);
  const draw=()=>{const t=slugify(aq);
@@ -595,6 +603,9 @@ async function adminPage(d,mine){
    ok(await db.rpc('admin_set_subscription',{p_id:id,p_plan:p,p_days:days}));say('Abonnement mis à jour');route()});
   click('.susp',async(id,b)=>{const v=b.dataset.v==='1';if(!confirm(`${v?'Suspendre':'Réactiver'} ${b.dataset.n} ?`))return;
    ok(await db.rpc('admin_set_suspended',{p_id:id,p_value:v}));say(v?'Restaurant suspendu':'Restaurant réactivé');route()})};
+ form('plansf',async v=>{for(const p of d.plans){const raw=String(v['price_'+p.code]??'').trim();
+   ok(await db.rpc('admin_set_plan',{p_code:p.code,p_price:raw===''?null:Math.round(Number(raw)),p_description:v['desc_'+p.code]||''}))}
+  ok(await db.rpc('admin_set_setting',{p_key:'pay_info',p_value:v.pay_info||''}));say('Tarifs enregistrés');route()});
  draw();
  $('aq').oninput=e=>{aq=e.target.value;draw()};
 }
