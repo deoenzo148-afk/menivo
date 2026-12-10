@@ -557,6 +557,38 @@ async function track(tok,mine){
  loop();
 }
 
+/* ---------- pages légales ---------- */
+function legal(terms){
+ const priv=`<h1>Politique de confidentialité</h1><p class="muted">Dernière mise à jour : 10 décembre 2026</p>
+ <p>Menivo est un service de menus numériques pour restaurants. Cette page explique quelles informations sont collectées et pourquoi.</p>
+ <h2>Informations collectées</h2>
+ <p><b>Restaurants :</b> nom, e-mail, téléphone, adresse, photos, plats et prix. Si vous vous connectez avec Google, nous recevons seulement votre nom et votre adresse e-mail.</p>
+ <p><b>Clients qui commandent :</b> prénom ou nom, numéro de téléphone, adresse de livraison si besoin, note de commande et contenu de la commande. Aucun compte n’est nécessaire pour commander.</p>
+ <p><b>Visites :</b> un simple compteur du nombre de consultations d’un menu. Aucune information personnelle n’y est liée.</p>
+ <h2>Utilisation</h2>
+ <p>Ces informations servent uniquement à faire fonctionner le service : afficher le menu, transmettre une commande au restaurant concerné, permettre le suivi de la commande et gérer le compte du restaurant. Le restaurant voit le nom, le téléphone et l’adresse de ses propres clients, pour préparer et livrer la commande.</p>
+ <p>Nous ne vendons pas vos données et nous n’affichons pas de publicité.</p>
+ <h2>Stockage et sécurité</h2>
+ <p>Les données sont stockées chez notre prestataire d’hébergement et de base de données (Supabase). Chaque restaurant n’a accès qu’à ses propres données. Le paiement des commandes se fait directement auprès du restaurant ; Menivo ne reçoit pas vos informations de paiement.</p>
+ <h2>Vos droits</h2>
+ <p>Vous pouvez demander l’accès, la correction ou la suppression de vos données en nous écrivant à l’adresse ci-dessous. Un restaurant peut supprimer son compte et ses plats à tout moment.</p>
+ <h2>Contact</h2><p>sm1989493@gmail.com</p>`;
+ const cond=`<h1>Conditions d’utilisation</h1><p class="muted">Dernière mise à jour : 10 décembre 2026</p>
+ <p>En utilisant Menivo, vous acceptez les conditions ci-dessous.</p>
+ <h2>Le service</h2>
+ <p>Menivo permet à un restaurant de publier un menu numérique accessible par lien et QR code, et, selon la formule choisie, de recevoir des commandes en ligne.</p>
+ <h2>Responsabilité du restaurant</h2>
+ <p>Le restaurant est responsable de l’exactitude de son menu, de ses prix, de ses horaires et de la préparation des commandes. Le paiement et la livraison sont gérés directement entre le restaurant et son client. Menivo n’assure ni le paiement ni la livraison.</p>
+ <h2>Abonnement</h2>
+ <p>Chaque restaurant bénéficie d’un essai gratuit de 7 jours. Après la fin de l’abonnement, un délai de grâce de 3 jours s’applique, puis le menu est masqué au public jusqu’au renouvellement.</p>
+ <h2>Utilisation correcte</h2>
+ <p>Il est interdit de publier du contenu illégal ou trompeur, ou d’utiliser le service pour nuire à d’autres personnes. Un compte peut être suspendu en cas d’abus.</p>
+ <h2>Commandes</h2>
+ <p>Une commande sans réponse du restaurant expire automatiquement au bout de 6 minutes. Le client peut l’annuler tant qu’elle n’est pas acceptée.</p>
+ <h2>Contact</h2><p>sm1989493@gmail.com</p>`;
+ show(`<header class="top">${logo}</header><div class="pad" style="padding-top:0;max-width:640px;margin:auto">${terms?cond:priv}<p><a href="#/${terms?'confidentialite':'conditions'}">${terms?'Politique de confidentialité':'Conditions d’utilisation'}</a> · <a href="#/">Accueil</a></p></div>`);
+}
+
 /* une visite par menu et par session du navigateur, hors comptes connectés */
 async function countView(slug){
  try{
@@ -574,6 +606,7 @@ async function route(){
  try{
   if(h.startsWith('#/m/'))return await menu(decodeURIComponent(h.slice(4)),mine);
   if(h.startsWith('#/suivi/'))return await track(decodeURIComponent(h.slice(8)),mine);
+  if(h==='#/confidentialite'||h==='#/conditions')return legal(h==='#/conditions');
   if(recovering)return newPassword();
   const {session}=ok(await db.auth.getSession());
   if(mine!==turn)return;
