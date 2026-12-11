@@ -429,6 +429,24 @@ async function qrPage(d,mine){
 }
 
 /* ---------- compte ---------- */
+/* ---------- notifications de commande sur le téléphone ---------- */
+const VAPID_PUBLIC='BCwQ4di5BEF44HZuVGLsJllPK6XuIEVBwd-NzmtQOUBjWqKWq46HfhSoNepvZytA_-FFMvv1U4tGydVbD2tOKj8';
+const b64u=t=>{const b=atob((t+'='.repeat((4-t.length%4)%4)).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0))};
+async function pushInit(){
+ const box=$('pushbox');if(!box)return;
+ const draw=(t,btn)=>{box.innerHTML=`<div style="${btn?'margin-bottom:10px':''}">${t}</div>${btn?`<button class="wide" id="pushbtn" type="button">${btn}</button>`:''}`};
+ if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){draw('Les notifications ne sont pas disponibles sur ce navigateur. Sur iPhone, ajoutez d’abord Menivo à l’écran d’accueil.');return}
+ if(Notification.permission==='denied'){draw('Les notifications sont bloquées pour ce site. Autorisez-les dans les réglages du navigateur, avec le cadenas à côté de l’adresse.');return}
+ let sub=null;try{const reg=await navigator.serviceWorker.getRegistration('/');sub=reg?await reg.pushManager.getSubscription():null}catch(e){}
+ if(sub){draw('<b>Notifications activées</b> sur cet appareil. Vous serez prévenu à chaque nouvelle commande.','Désactiver sur cet appareil');
+  $('pushbtn').onclick=async()=>{try{await sub.unsubscribe();await db.rpc('delete_push_subscription',{p_endpoint:sub.endpoint});say('Notifications désactivées');pushInit()}catch(x){fail(x)}}}
+ else{draw('Recevez une notification sur ce téléphone à chaque nouvelle commande, même si le site est fermé.','Activer les notifications');
+  $('pushbtn').onclick=async()=>{try{
+   const perm=await Notification.requestPermission();if(perm!=='granted'){say('Les notifications n’ont pas été autorisées.',1);pushInit();return}
+   const reg=await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;
+   const s=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID_PUBLIC)});
+   const j=s.toJSON();ok(await db.rpc('save_push_subscription',{p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth}));say('Notifications activées');pushInit()}catch(x){fail(x)}}}
+}
 function account(d){
  const {r,user}=d,days=Math.max(0,d.days),plan=String(d.plan).replace(/^./,c=>c.toUpperCase());
  const state=r.suspended?'Compte suspendu':d.days>0?'Actif':d.hidden?'Expiré':'Délai de grâce';
@@ -449,6 +467,7 @@ function account(d){
   <div class="meta"><span>Fin de période</span><b>${d.end.toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})}</b></div></div>
  ${d.plans?`<div class="sec">Formules et tarifs</div>${d.plans.map(p=>`<div class="card line" style="${String(d.plan).toLowerCase()===p.code?'border:2px solid var(--o)':''}"><div><b>${esc(p.label)}</b>${String(d.plan).toLowerCase()===p.code?' <span class="st">Votre formule</span>':''}${p.description?`<div class="muted" style="font-size:.82rem">${esc(p.description)}</div>`:''}</div><b>${p.price==null?'Bientôt':fcfa(p.price)+' / mois'}</b></div>`).join('')}
  <div class="sec">Comment payer</div><div class="card"><div style="white-space:pre-line">${d.payInfo?esc(d.payInfo):'Les modalités de paiement seront communiquées bientôt.'}</div><p class="muted" style="margin:8px 0 0">Après votre paiement, l’administrateur active votre abonnement. Le paiement en ligne automatique n’est pas encore disponible.</p></div>${payBox}`:`<p class="muted" style="margin-top:10px">Le paiement en ligne de l’abonnement n’est pas encore disponible.</p>`}
+ <div class="sec">Notifications de commande</div><div class="card" id="pushbox">Chargement…</div>
  <form id="resto"><div class="sec">Mon restaurant</div>${field('name','Nom',r.name,'required minlength="2" maxlength="80"')}
  ${'cuisine' in r?`${'auto_accept' in r?`<label>Commandes<select name="auto_accept">${[['false','Je réponds moi-même à chaque commande'],['true','Accepter automatiquement']].map(([v,t])=>`<option value="${v}" ${String(!!r.auto_accept)===v?'selected':''}>${t}</option>`).join('')}</select></label>`:''}
  ${field('cuisine','Type de cuisine',r.cuisine,'maxlength="80" placeholder="Cuisine africaine"')}<label>Statut affiché sur le menu<select name="is_open">${[['','Ne pas afficher'],['true','Ouvert'],['false','Fermé']].map(([v,t])=>`<option value="${v}" ${String(r.is_open??'')===v?'selected':''}>${t}</option>`).join('')}</select></label>`:''}
@@ -457,7 +476,7 @@ function account(d){
  <button class="wide">Enregistrer</button></form>
  ${d.adm?'<a class="btn wide" href="#/admin" style="margin-top:14px">Espace administrateur</a>':''}
  <button class="alt wide" id="out" style="margin-top:14px">Se déconnecter</button></div>${tabs('compte')}`);
- pickInit();
+ pickInit();pushInit();
  if($('payf')){const q=s=>$('payf').querySelector(s),upd=()=>{const p=d.plans.find(x=>x.code===q('[name=plan]').value);$('payamt').textContent=p&&p.price!=null?'Montant à payer : '+fcfa(p.price*+q('[name=months]').value):''};$('payf').onchange=upd;upd();
   form('payf',async v=>{ok(await db.rpc('request_payment',{p_plan:v.plan,p_months:+v.months,p_method:v.method,p_phone:v.sender_phone,p_ref:v.reference||''}));say('Merci ! Nous vérifions votre paiement.');route()})}
  form('resto',async({logo,cover,...row})=>{if(logo.size)row.logo_url=await upload(r.id,logo);if(cover.size)row.cover_url=await upload(r.id,cover);
