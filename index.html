@@ -128,6 +128,8 @@ input[type=checkbox]{display:inline;width:auto;margin:0 8px 0 0}
 .newo{display:block;text-decoration:none;background:#fff3e8;color:#b45300;border-radius:14px;padding:12px;margin-bottom:14px;font-weight:700;font-size:.9rem}
 a.stat{text-decoration:none;color:inherit}
 .tabs{grid-template-columns:repeat(5,1fr)}.tabs a{font-size:.68rem}
+.stars{display:flex;gap:4px;margin:6px 0}.stars button{background:none!important;color:var(--o)!important;border:0;box-shadow:none;padding:0 2px;font-size:2.3rem;line-height:1;width:auto;min-height:0;margin:0}
+.revbtn{background:rgba(255,255,255,.2);color:#fff;border:0;border-radius:99px;padding:4px 12px;font-size:.85rem;width:auto;min-height:0;margin:6px 0 0}
 .wait{text-align:center;padding:10px 0}.wait h2{margin:14px 0 4px}
 .pulse{position:relative;width:96px;height:96px;margin:6px auto;display:grid;place-items:center}.pulse i{position:absolute;inset:0;border-radius:50%;background:var(--o);opacity:.25;animation:pu 2s ease-out infinite}.pulse i+i{animation-delay:1s}.pulse .spin{width:46px;height:46px}
 @keyframes pu{from{transform:scale(.4);opacity:.45}to{transform:scale(1.15);opacity:0}}
@@ -281,11 +283,12 @@ async function load(user){
  let plans=null,payInfo=null;
  try{const pr=await db.from('plans').select('*').order('position');if(!pr.error)plans=pr.data;
   const sr=await db.from('site_settings').select('*').eq('key','pay_info').maybeSingle();if(!sr.error)payInfo=sr.data?.value||''}catch(e){}
+ let rvw=null;try{const q=await db.rpc('public_reviews',{p_slug:r.slug});if(!q.error)rvw=q.data}catch(e){}
  let pays=null,payPending=0;
  try{const q=await db.from('payment_requests').select('*').eq('restaurant_id',r.id).order('created_at',{ascending:false}).limit(5);if(!q.error)pays=q.data}catch(e){}
  if(isAdm===null){try{isAdm=(await db.rpc('menivo_is_admin')).data===true}catch(e){isAdm=false}}
  if(isAdm){try{const a=await db.rpc('admin_payments');if(!a.error)payPending=a.data.filter(x=>x.status==='en_attente').length}catch(e){}}
- return {user,r,cats,dishes,images,pending,views,plan,end,days,hidden,status,adm:isAdm,plans,payInfo,pays,payPending,link:here()+'#/m/'+r.slug};
+ return {user,r,cats,dishes,images,pending,views,plan,end,days,hidden,status,adm:isAdm,plans,payInfo,pays,payPending,rvw,link:here()+'#/m/'+r.slug};
 }
 const pick=(name,label,cur,id)=>`<div class="pick"><span>${label}</span><label class="pickbtn ${cur?'has':''}" for="${id}">${cur?`<img src="${esc(cur)}" alt="">`:ic.plus}<em>${cur?'Changer la photo':'Ajouter une photo'}</em></label><input class="vh" type="file" id="${id}" name="${name}" accept="image/*"></div>`;
 function pickInit(){app.querySelectorAll('.pick input[type=file]').forEach(i=>i.onchange=()=>{const f=i.files[0];if(!f)return;const b=i.parentNode.querySelector('.pickbtn');b.classList.add('has');
@@ -307,12 +310,14 @@ function board(d){
   <div class="stat c2">${ic.folder}<div><b style="color:var(--n)">${cats.length}</b><span>Catégories</span></div></div>
   <div class="stat c3">${ic.eye}<div><b style="color:var(--n)">${d.views===null?dishes.filter(x=>x.available).length:compact(d.views)}</b><span>${d.views===null?'Disponibles':'Consultations'}</span></div></div>
   ${d.pending===null?`<div class="stat c4">${ic.qr}<div><b>1</b><span>QR Code</span></div></div>`:`<a class="stat c4" href="#/commandes">${ic.bag}<div><b>${d.pending}</b><span>En attente</span></div></a>`}</div>
+ ${d.rvw&&d.rvw.count>0?`<button class="card line" id="myrev" style="width:100%;text-align:left;color:inherit;background:#fff;box-shadow:none"><div><b>Avis clients</b><div class="muted" style="font-size:.82rem">${d.rvw.count} avis · touchez pour lire</div></div><b style="color:var(--o)">★ ${Number(d.rvw.avg).toFixed(1)}</b></button>`:''}
  <h2>Actions rapides</h2><div class="quick">
   <a href="#/ajouter"><span class="c1">${ic.plus}</span>Ajouter<br>un plat</a><a href="#/menu"><span class="c2">${ic.grid}</span>Gérer<br>menu</a>
   <a href="#/qr"><span class="c3">${ic.qr}</span>Voir mon<br>QR code</a><a href="#/stats"><span class="c4">${ic.chart}</span>Voir<br>stats</a></div>
  </div>${tabs('tableau')}`);
  if(d.pending!==null)pollT=setInterval(()=>{if(document.visibilityState==='visible'&&(location.hash===''||location.hash==='#/'||location.hash==='#/tableau'))route()},30000);
  if($('tog'))$('tog').onclick=async()=>{ok(await db.from('restaurants').update({is_open:r.is_open===false}).eq('id',r.id));say(r.is_open===false?'Restaurant ouvert':'Restaurant fermé');route()};
+ if($('myrev'))$('myrev').onclick=()=>showReviews(d.rvw,r.name);
  $('bell').onclick=()=>say(d.pending>0?d.pending+' commande(s) en attente.':d.hidden?'Votre menu est masqué au public.':d.days<=3?'Abonnement : '+d.status:'Aucune notification pour le moment.');
 }
 let ofilter='todo';
@@ -429,6 +434,15 @@ async function qrPage(d,mine){
 }
 
 /* ---------- compte ---------- */
+/* ---------- avis clients ---------- */
+const stars=n=>'★'.repeat(Math.round(n))+'☆'.repeat(5-Math.round(n));
+function showReviews(rv,name){
+ const m=document.createElement('div');m.className='modal';
+ m.innerHTML=`<div class="box" style="padding:56px 20px 20px"><button class="icon x" aria-label="Fermer">${ic.plus.replace('<svg ','<svg style="transform:rotate(45deg)" ')}</button><h2 style="margin-top:4px">Avis · ${esc(name)}</h2>
+ <div class="line" style="margin:6px 0 14px"><b style="font-size:1.6rem">${Number(rv.avg).toFixed(1)}</b><span style="color:var(--o);font-size:1.2rem">${stars(rv.avg)}</span><span class="muted">${rv.count} avis</span></div>
+ ${rv.items.map(i=>`<div class="card"><div class="line"><b>${esc(i.author)}</b><span style="color:var(--o)">${stars(i.rating)}</span></div>${i.comment?`<p style="margin:6px 0 0">${esc(i.comment)}</p>`:''}<div class="muted" style="font-size:.78rem">${when(i.created_at)}</div></div>`).join('')}</div>`;
+ document.body.appendChild(m);m.onclick=e=>{if(e.target===m)m.remove()};m.querySelector('.x').onclick=()=>m.remove()}
+
 /* ---------- notifications de commande sur le téléphone ---------- */
 const VAPID_PUBLIC='BCwQ4di5BEF44HZuVGLsJllPK6XuIEVBwd-NzmtQOUBjWqKWq46HfhSoNepvZytA_-FFMvv1U4tGydVbD2tOKj8';
 const b64u=t=>{const b=atob((t+'='.repeat((4-t.length%4)%4)).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0))};
@@ -504,8 +518,9 @@ async function menu(slug,mine){
  const bg=r.cover_url?`style="background-image:url('${esc(encodeURI(decodeURI(r.cover_url)).replace(/'/g,'%27'))}')"`:'';
  const cart=new Map();let cat='',oo=false;
  try{const q2=await pub.rpc('orders_open',{p_slug:slug});oo=!q2.error&&q2.data===true}catch(e){}
+ let rv=null;try{const q3=await pub.rpc('public_reviews',{p_slug:slug});if(!q3.error)rv=q3.data}catch(e){}
  show(`<header class="cover" ${bg}><div class="line" style="margin:0"><button class="icon round" id="back" aria-label="Retour">${ic.back}</button><button class="icon round" id="find" aria-label="Rechercher">${ic.search}</button></div>
- <div>${r.logo_url?`<img class="logoimg" src="${esc(r.logo_url)}" alt="">`:''}<h1>${esc(r.name)}</h1>${r.cuisine?`<div>Restaurant · ${esc(r.cuisine)}</div>`:''}${r.is_open==null?'':`<span class="badge" style="float:right;${r.is_open?'':'background:var(--r)'}">${r.is_open?'Ouvert':'Fermé'}</span>`}<div>${esc([r.address,r.city].filter(Boolean).join(', '))}</div><div>${esc(r.opening_hours)}</div></div></header>
+ <div>${r.logo_url?`<img class="logoimg" src="${esc(r.logo_url)}" alt="">`:''}<h1>${esc(r.name)}</h1>${r.cuisine?`<div>Restaurant · ${esc(r.cuisine)}</div>`:''}${r.is_open==null?'':`<span class="badge" style="float:right;${r.is_open?'':'background:var(--r)'}">${r.is_open?'Ouvert':'Fermé'}</span>`}${rv&&rv.count>0?`<button class="revbtn" id="rev">★ ${Number(rv.avg).toFixed(1)} · ${rv.count} avis</button>`:''}<div>${esc([r.address,r.city].filter(Boolean).join(', '))}</div><div>${esc(r.opening_hours)}</div></div></header>
  <div class="sheet" style="padding-bottom:210px">${r.is_open===false?'<div class="alert">Ce restaurant est fermé pour le moment. Vous pouvez voir le menu, mais pas commander.</div>':''}<input id="q" type="search" placeholder="Rechercher un plat" aria-label="Rechercher un plat" hidden style="margin:0 0 12px">
  <div class="chips" id="chips">${[{id:'',name:'Tous'},...cats].map(c=>`<button data-id="${c.id}" class="${c.id?'':'on'}">${esc(c.name)}</button>`).join('')}</div><div id="list"></div><p class="muted">Menu créé avec ${logo.replace('class="logo"','class="logo" style="font-size:1rem"')}</p></div>
  <div class="foot" id="foot"></div>`);
@@ -546,6 +561,7 @@ async function menu(slug,mine){
  countView(slug);
  $('q').oninput=draw;
  $('find').onclick=()=>{const q=$('q');q.hidden=!q.hidden;if(q.hidden){q.value='';draw()}else q.focus()};
+ if($('rev'))$('rev').onclick=()=>showReviews(rv,r.name);
  $('back').onclick=()=>history.length>1?history.back():go('#/');
  click('#chips button',(id,b)=>{cat=id;app.querySelectorAll('#chips button').forEach(x=>x.classList.toggle('on',x===b));draw()});
 }
@@ -575,8 +591,11 @@ async function track(tok,mine){
   ${hero}
   ${bad||wait?'':`<ol class="steps">${flow.map((k,i)=>`<li class="${idx>=0&&(i<idx||o.status==='terminee')?'done':i===idx?'now':''}"><b>${i<idx||o.status==='terminee'?'✓':i+1}</b>${lab[k]}</li>`).join('')}</ol>`}
   <div class="card">${(o.items||[]).map(i=>`<div class="line"><span>${i.qty} × ${esc(i.name)}</span><span>${fcfa(i.qty*i.price)}</span></div>`).join('')}<div class="line" style="margin-top:8px"><b>Total</b><b>${fcfa(o.total)}</b></div></div>
+  ${o.status==='terminee'?(o.review?`<div class="card"><b>Merci pour votre avis !</b><div style="color:var(--o);font-size:1.4rem">${stars(o.review.rating)}</div>${o.review.comment?`<p class="muted" style="margin:4px 0 0">${esc(o.review.comment)}</p>`:''}</div>`:`<div class="card"><b>Votre avis sur ${esc(o.restaurant)}</b><div class="stars" id="stars">${[1,2,3,4,5].map(n=>`<button type="button" data-n="${n}" aria-label="${n} sur 5">☆</button>`).join('')}</div><form id="rvf"><label>Commentaire (facultatif)<textarea name="comment" maxlength="300" placeholder="Dites aux autres clients ce que vous avez pensé"></textarea></label><button class="wide">Envoyer mon avis</button></form></div>`)+back:''}
   <p class="muted">Paiement directement au restaurant. Cette page se met à jour toute seule.</p>
   ${wait||bad?'':call}</div>`);
+  if($('rvf')){let sel=0;$('stars').onclick=e=>{const b=e.target.closest('button');if(!b)return;sel=+b.dataset.n;$('stars').querySelectorAll('button').forEach(x=>x.textContent=+x.dataset.n<=sel?'★':'☆')};
+   form('rvf',async v=>{if(!sel){say('Choisissez une note de 1 à 5 étoiles.',1);return}ok(await pub.rpc('submit_review',{p_token:tok,p_rating:sel,p_comment:v.comment||''}));say('Merci pour votre avis !');await get();if(mine===turn)render()})}
   if($('cancel'))$('cancel').onclick=async()=>{if(!confirm('Annuler votre commande ?'))return;await pub.rpc('cancel_order',{p_token:tok});await get();if(mine===turn)render()};
   tick();
  };
@@ -604,6 +623,7 @@ async function adminPage(d,mine){
  let list;
  try{list=ok(await db.rpc('admin_overview'))}catch(e){show(`${bar('Administration',backBtn)}<div class="sheet"><p>Cet espace est réservé aux administrateurs. Le script du lot E doit être installé dans Supabase, et votre compte doit être administrateur.</p></div>${tabs('compte')}`);return}
  if(mine!==turn)return;
+ let rvs=null;try{const q=await db.rpc('admin_reviews');if(!q.error)rvs=q.data}catch(e){}
  let pay=null;try{const q=await db.rpc('admin_payments');if(!q.error)pay=q.data}catch(e){}
  const now=Date.now();
  list.forEach(x=>{const days=x.ends_at?Math.ceil((new Date(x.ends_at)-now)/864e5):-99;x.days=days;
@@ -624,6 +644,7 @@ async function adminPage(d,mine){
   <div class="stat c3">${ic.eye}<div><b style="color:var(--n)">${n(x=>x.state==='Délai de grâce'||x.state==='Expiré'||x.state==='Sans abonnement')}</b><span>À relancer</span></div></div>
   <div class="stat c4">${ic.bag}<div><b>${n(x=>x.suspended)}</b><span>Suspendus</span></div></div></div>
  ${paySec}
+ ${rvs===null?'':`<details class="card" style="margin-top:12px"><summary><b>Avis récents (${rvs.length})</b></summary>${rvs.map(x=>`<div class="card" style="${x.hidden?'opacity:.55':''}"><div class="line"><b>${esc(x.restaurant)}</b><span style="color:var(--o)">${stars(x.rating)}</span></div><div class="muted">${esc(x.author)} · ${when(x.created_at)}${x.hidden?' · masqué':''}</div>${x.comment?`<p style="margin:6px 0">${esc(x.comment)}</p>`:''}<button class="small act rvh ${x.hidden?'':'alt'}" data-id="${x.id}" data-h="${x.hidden?0:1}">${x.hidden?'Afficher':'Masquer'}</button></div>`).join('')||'<p class="muted">Aucun avis pour le moment.</p>'}</details>`}
  ${d.plans?`<details class="card" style="margin-top:12px"><summary><b>Tarifs et paiement</b></summary>
   <form id="plansf">${d.plans.map(p=>`<div class="sec">${esc(p.label)}</div>${field('price_'+p.code,'Prix par mois en FCFA (vide = bientôt)',p.price,'type="number" min="0" step="1" inputmode="numeric"')}${field('desc_'+p.code,'Description courte',p.description,'maxlength="300"')}`).join('')}
   <div class="sec">Comment payer</div><label>Texte affiché aux restaurants<textarea name="pay_info" maxlength="600" placeholder="Ex. : Envoyez le montant par Orange Money au numéro … au nom de …">${esc(d.payInfo||'')}</textarea></label>
@@ -650,6 +671,7 @@ async function adminPage(d,mine){
  form('plansf',async v=>{for(const p of d.plans){const raw=String(v['price_'+p.code]??'').trim();
    ok(await db.rpc('admin_set_plan',{p_code:p.code,p_price:raw===''?null:Math.round(Number(raw)),p_description:v['desc_'+p.code]||''}))}
   ok(await db.rpc('admin_set_setting',{p_key:'pay_info',p_value:v.pay_info||''}));say('Tarifs enregistrés');route()});
+ click('.rvh',async(id,b)=>{ok(await db.rpc('admin_set_review_hidden',{p_id:id,p_hidden:b.dataset.h==='1'}));say(b.dataset.h==='1'?'Avis masqué':'Avis affiché');route()});
  click('.pdec',async(id,b)=>{const c=b.dataset.c==='1';if(!confirm(c?`Avez-vous bien reçu ${fcfa(b.dataset.a)} de ${b.dataset.n} sur Orange Money ou Wave ? L’abonnement sera activé.`:`Refuser la demande de ${b.dataset.n} ?`))return;
   ok(await db.rpc('admin_decide_payment',{p_id:id,p_confirm:c}));say(c?'Abonnement activé':'Demande refusée');route()});
  draw();
