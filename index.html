@@ -346,6 +346,7 @@ async function ordersPage(d,mine){
  ${list.map(o=>`<div class="card ord"><div class="line"><b>#${esc(o.token.slice(0,4).toUpperCase())} · ${esc(o.customer_name)}</b><span class="st ${stc(o.status)}">${ST[o.status]}</span></div>
   <div class="muted">${when(o.created_at)} · ${o.mode==='livraison'?'Livraison':'Retrait'} · <a href="tel:${esc(o.customer_phone)}"><b>${esc(o.customer_phone)}</b></a></div>
   ${o.address?`<div class="muted">Adresse : ${esc(o.address)}</div>`:''}
+  ${o.lat!=null&&o.lng!=null?`<a class="btn alt" style="display:inline-flex;width:auto;gap:6px;align-items:center;margin:6px 0;padding:8px 14px;font-size:.9rem" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${o.lat},${o.lng}">${ic.pin} Ouvrir dans Maps</a>`:''}
   <div style="margin:8px 0">${(o.order_items||[]).map(i=>`<div class="line"><span>${i.qty} × ${esc(i.name)}</span><span>${fcfa(i.qty*i.price)}</span></div>`).join('')}</div>
   ${o.note?`<div class="muted">Note : ${esc(o.note)}</div>`:''}
   <div class="line"><b>Total</b><b>${fcfa(o.total)}</b></div>
@@ -600,13 +601,20 @@ async function menu(slug,mine){
   ${l.map(x=>`<div class="line"><span>${x.n} × ${esc(x.name)}</span><b>${fcfa(x.n*x.price)}</b></div>`).join('')}<div class="line" style="margin:10px 0 16px"><b>Total</b><b>${fcfa(total)}</b></div>
   <form id="co">${field('name','Votre nom',sv.n,'required minlength="2" maxlength="80" autocomplete="name"')}${field('phone','Votre téléphone',sv.p,'type="tel" required minlength="6" maxlength="20" autocomplete="tel"')}
   <label>Mode<select name="mode"><option value="retrait">Retrait au restaurant</option><option value="livraison">Livraison organisée avec le restaurant</option></select></label>
-  <div id="adr" hidden>${field('address','Adresse de livraison','','maxlength="200"')}</div>
+  <div id="adr" hidden>${field('address','Adresse de livraison','','maxlength="200"')}
+   <div class="card" style="margin:0 0 14px"><div id="gpst" class="muted" style="margin-bottom:8px">Pour aider le livreur, vous pouvez partager votre position (facultatif). Seul ce restaurant la verra, pour cette commande.</div><button type="button" class="alt wide" id="gpsc">📍 Partager ma position</button></div></div>
   <label>Instructions (facultatif)<textarea name="note" maxlength="300"></textarea></label>
   <p class="muted">Vous payez directement au restaurant, à la remise. Menivo ne gère pas la livraison : le restaurant vous appelle pour la confirmer.</p>
   <button class="wide">Envoyer la commande</button></form></div>`;
   document.body.appendChild(m);m.querySelector('.x').onclick=()=>m.remove();
+  let pos=null;const gb=m.querySelector('#gpsc'),gt=m.querySelector('#gpst');
+  gb.onclick=()=>{if(pos){pos=null;gb.textContent='📍 Partager ma position';gt.textContent='Position retirée.';return}
+   if(!navigator.geolocation){gt.textContent='Ce téléphone ne permet pas la localisation.';return}
+   gb.disabled=true;gb.textContent='Recherche de votre position…';
+   navigator.geolocation.getCurrentPosition(p=>{pos={lat:+p.coords.latitude.toFixed(6),lng:+p.coords.longitude.toFixed(6)};gb.disabled=false;gb.textContent='Retirer ma position';gt.textContent='Position ajoutée à votre commande. Le restaurant pourra venir vous trouver.'},
+    e=>{gb.disabled=false;gb.textContent='📍 Partager ma position';gt.textContent=e.code===1?'Localisation refusée : vous pouvez quand même commander avec votre adresse.':'Position introuvable. Vous pouvez commander avec votre adresse.'},{enableHighAccuracy:true,timeout:20000,maximumAge:0})};
   const md=m.querySelector('[name=mode]');md.onchange=()=>{const a=m.querySelector('#adr');a.hidden=md.value!=='livraison';a.querySelector('input').required=md.value==='livraison'};
-  form('co',async v=>{const tok=ok(await pub.rpc('place_order',{p_slug:slug,p_name:v.name,p_phone:v.phone,p_mode:v.mode,p_address:v.address||null,p_note:v.note||null,p_items:l.map(x=>({id:x.id,qty:x.n}))}));
+  form('co',async v=>{const tok=ok(await pub.rpc('place_order',{p_slug:slug,p_name:v.name,p_phone:v.phone,p_mode:v.mode,p_address:v.address||null,p_note:v.note||null,p_items:l.map(x=>({id:x.id,qty:x.n})),...(v.mode==='livraison'&&pos?{p_lat:pos.lat,p_lng:pos.lng}:{})}));
    try{localStorage.setItem('mv-cust',JSON.stringify({n:v.name,p:v.phone}))}catch(e){}
    m.remove();go('#/suivi/'+tok)})};
  const openDish=id=>{const x=dishes.find(y=>String(y.id)===id);if(!x)return;const ph=gal.get(x.id)||(x.image_url?[x.image_url]:[]);
