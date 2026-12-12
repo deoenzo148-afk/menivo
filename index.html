@@ -129,7 +129,7 @@ input[type=checkbox]{display:inline;width:auto;margin:0 8px 0 0}
 a.stat{text-decoration:none;color:inherit}
 .tabs{grid-template-columns:repeat(5,1fr)}.tabs a{font-size:.68rem}
 .stars{display:flex;gap:4px;margin:6px 0}.stars button{background:none!important;color:var(--o)!important;border:0;box-shadow:none;padding:0 2px;font-size:2.3rem;line-height:1;width:auto;min-height:0;margin:0}
-.cta{margin-bottom:12px}.cta:has(.btn:only-child){grid-template-columns:1fr}.cta .btn{text-align:center;display:flex;align-items:center;justify-content:center;gap:6px}.cta .wa{background:#25D366;color:#fff}.revbtn{background:rgba(255,255,255,.2);color:#fff;border:0;border-radius:99px;padding:4px 12px;font-size:.85rem;width:auto;min-height:0;margin:6px 0 0}
+.cta{margin-bottom:12px}.cta:has(.btn:only-child){grid-template-columns:1fr}.cta:has(.btn:nth-child(3)){grid-template-columns:1fr 1fr 1fr}.cta:has(.btn:nth-child(3)) .btn{padding:12px 6px;font-size:.92rem;gap:4px}.cta .btn svg{width:18px;height:18px}.cta .btn{text-align:center;display:flex;align-items:center;justify-content:center;gap:6px}.cta .wa{background:#25D366;color:#fff}.revbtn{background:rgba(255,255,255,.2);color:#fff;border:0;border-radius:99px;padding:4px 12px;font-size:.85rem;width:auto;min-height:0;margin:6px 0 0}
 .wait{text-align:center;padding:10px 0}.wait h2{margin:14px 0 4px}
 .pulse{position:relative;width:96px;height:96px;margin:6px auto;display:grid;place-items:center}.pulse i{position:absolute;inset:0;border-radius:50%;background:var(--o);opacity:.25;animation:pu 2s ease-out infinite}.pulse i+i{animation-delay:1s}.pulse .spin{width:46px;height:46px}
 @keyframes pu{from{transform:scale(.4);opacity:.45}to{transform:scale(1.15);opacity:0}}
@@ -184,7 +184,7 @@ const ic={
  folder:I('<path d="M3 6h6l2 2h10v11H3z"/>',1), qr:I('<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM19 14h1v6h-6v-1m4-3v1"/>'),
  plus:I('<path d="M12 5v14M5 12h14"/>'), grid:I('<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>',1),
  home:I('<path d="M3 11 12 3l9 8v10h-6v-6H9v6H3z"/>',1), user:I('<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>'),
- search:I('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>'), phone:I('<path d="M5 3h4l2 5-3 2c1 3 3 5 6 6l2-3 5 2v4c0 1-1 2-2 2C10 21 3 14 3 5c0-1 1-2 2-2z"/>'),
+ pin:I('<path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>'), search:I('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>'), phone:I('<path d="M5 3h4l2 5-3 2c1 3 3 5 6 6l2-3 5 2v4c0 1-1 2-2 2C10 21 3 14 3 5c0-1 1-2 2-2z"/>'),
  down:I('<path d="M12 3v12m-5-5 5 5 5-5M4 21h16"/>'),
  bag:I('<path d="M6 7h12l1 13H5zM9 7a3 3 0 0 1 6 0"/>')
 };
@@ -302,6 +302,9 @@ function pickInit(){app.querySelectorAll('.pick input[type=file]').forEach(i=>i.
 const bar=(title,left,right='')=>`<header class="bar">${left}<h1>${title}</h1>${right}</header>`;
 /* numéro pour WhatsApp : +… ou 00… gardé tel quel ; 8 chiffres sans indicatif = Burkina (226) ; sinon pas de bouton */
 const waNum=t=>{const raw=String(t||'').trim(),d=raw.replace(/\D/g,'');if(raw.startsWith('+')&&d.length>=8)return d;if(d.startsWith('00')&&d.length>=10)return d.slice(2);if(d.length===8)return '226'+d;return ''};
+/* lien Google Maps ou « lat, lng » -> {lat,lng} (ou null) */
+const parseGps=t=>{t=decodeURIComponent(String(t||'').trim());const pats=[/@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/,/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/,/[?&](?:q|ll|query|destination)=(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/,/^(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)$/];
+ for(const p of pats){const m=t.match(p);if(m){const a=+m[1],b=+m[2];if(Math.abs(a)<=90&&Math.abs(b)<=180)return {lat:a,lng:b}}}return null};
 const cap=x=>String(x).replace(/^./,c=>c.toUpperCase());
 const backBtn=`<a class="icon btn" style="background:none" href="#/tableau" aria-label="Retour">${ic.back}</a>`;
 let ROLE='patron';
@@ -457,6 +460,19 @@ function showReviews(rv,name){
 /* ---------- notifications de commande sur le téléphone ---------- */
 const VAPID_PUBLIC='BCwQ4di5BEF44HZuVGLsJllPK6XuIEVBwd-NzmtQOUBjWqKWq46HfhSoNepvZytA_-FFMvv1U4tGydVbD2tOKj8';
 const b64u=t=>{const b=atob((t+'='.repeat((4-t.length%4)%4)).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0))};
+function gpsInit(r){
+ const f=$('resto');if(!f||!$('gpsbox'))return;
+ const la=f.querySelector('[name=lat]'),ln=f.querySelector('[name=lng]');
+ const draw=()=>{const ok_=la.value!==''&&ln.value!=='';$('gpsst').innerHTML=ok_?`<b>Position enregistrée dans le formulaire :</b> ${(+la.value).toFixed(5)}, ${(+ln.value).toFixed(5)} · <a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${la.value},${ln.value}">Vérifier sur la carte</a>`:'Aucune position pour le moment.';$('gpsdel').hidden=!ok_};
+ const set=(a,b)=>{la.value=(+a).toFixed(6);ln.value=(+b).toFixed(6);draw();say('Position prise. Appuyez sur « Enregistrer » en bas.')};
+ $('gpsnow').onclick=()=>{if(!navigator.geolocation){say('Ce téléphone ne permet pas la localisation.',1);return}
+  $('gpsnow').disabled=true;$('gpsnow').textContent='Recherche de votre position…';
+  navigator.geolocation.getCurrentPosition(p=>{$('gpsnow').disabled=false;$('gpsnow').textContent='Utiliser ma position actuelle';set(p.coords.latitude,p.coords.longitude)},
+   e=>{$('gpsnow').disabled=false;$('gpsnow').textContent='Utiliser ma position actuelle';say(e.code===1?'Localisation refusée. Autorisez-la dans les réglages du navigateur.':'Position introuvable. Réessayez à l’extérieur.',1)},{enableHighAccuracy:true,timeout:20000,maximumAge:0})};
+ $('gpsuse').onclick=()=>{const g=parseGps($('gpslink').value);if(!g){say('Lien non reconnu. Ouvrez le lieu dans Google Maps, puis copiez le lien long (ou les coordonnées).',1);return}set(g.lat,g.lng)};
+ $('gpsdel').onclick=()=>{la.value='';ln.value='';draw();say('Position retirée. Appuyez sur « Enregistrer ».')};
+ draw();
+}
 async function teamInit(d){
  const box=$('teambox');if(!box)return;
  const RL={gerant:'Gérant',cuisine:'Cuisinier'};
@@ -517,17 +533,25 @@ function account(d){
  ${'cuisine' in r?`${'auto_accept' in r?`<label>Commandes<select name="auto_accept">${[['false','Je réponds moi-même à chaque commande'],['true','Accepter automatiquement']].map(([v,t])=>`<option value="${v}" ${String(!!r.auto_accept)===v?'selected':''}>${t}</option>`).join('')}</select></label>`:''}
  ${field('cuisine','Type de cuisine',r.cuisine,'maxlength="80" placeholder="Cuisine africaine"')}<label>Statut affiché sur le menu<select name="is_open">${[['','Ne pas afficher'],['true','Ouvert'],['false','Fermé']].map(([v,t])=>`<option value="${v}" ${String(r.is_open??'')===v?'selected':''}>${t}</option>`).join('')}</select></label>`:''}
  <div class="sec">Contact et horaires</div><div class="two">${field('phone','Téléphone (avec l’indicatif, ex. +226 70 00 00 00)',r.phone,'type="tel"')}${field('city','Ville',r.city)}</div>${field('address','Adresse',r.address)}${field('opening_hours','Horaires',r.opening_hours,'placeholder="Tous les jours, 10h à 22h"')}
+ <div class="sec">Position GPS</div><div class="card" id="gpsbox" style="margin-bottom:12px"><input type="hidden" name="lat" value="${r.lat??''}"><input type="hidden" name="lng" value="${r.lng??''}">
+  <div id="gpsst" class="muted" style="margin-bottom:10px"></div>
+  <button type="button" class="wide" id="gpsnow">Utiliser ma position actuelle</button>
+  <label style="margin-top:12px">Ou collez un lien Google Maps, ou des coordonnées (ex. 12.3714, -1.5197)<input id="gpslink" placeholder="https://www.google.com/maps/…" autocomplete="off"></label>
+  <button type="button" class="alt wide" id="gpsuse" style="margin-top:8px">Utiliser ce lien</button>
+  <button type="button" class="alt wide" id="gpsdel" style="margin-top:8px">Retirer la position</button>
+  <p class="muted" style="margin:8px 0 0">Faites cette étape en étant devant le restaurant, pour plus de précision. N’oubliez pas d’appuyer ensuite sur « Enregistrer » en bas.</p></div>
  <div class="sec">Images</div>${pick('logo','Logo',r.logo_url,'f-logo')}${pick('cover','Photo de couverture',r.cover_url,'f-cover')}
  <button class="wide">Enregistrer</button></form>`}
  ${d.adm?'<a class="btn wide" href="#/admin" style="margin-top:14px">Espace administrateur</a>':''}
  ${d.role!=='patron'?'<button class="alt wide" id="leave" style="margin-top:14px">Quitter l’équipe</button>':''}
  <button class="alt wide" id="out" style="margin-top:14px">Se déconnecter</button></div>${tabs('compte')}`);
- pickInit();pushInit();teamInit(d);
+ pickInit();pushInit();teamInit(d);gpsInit(r);
  if($('payf')){const q=s=>$('payf').querySelector(s),upd=()=>{const p=d.plans.find(x=>x.code===q('[name=plan]').value);$('payamt').textContent=p&&p.price!=null?'Montant à payer : '+fcfa(p.price*+q('[name=months]').value)+(+q('[name=months]').value===12?' · vous recevez 13 mois':''):''};$('payf').onchange=upd;upd();
   form('payf',async v=>{ok(await db.rpc('request_payment',{p_plan:v.plan,p_months:+v.months,p_method:v.method,p_phone:v.sender_phone,p_ref:v.reference||''}));say('Merci ! Nous vérifions votre paiement.');route()})}
  if($('resto'))form('resto',async({logo,cover,...row})=>{if(logo.size)row.logo_url=await upload(r.id,logo);if(cover.size)row.cover_url=await upload(r.id,cover);
   if('auto_accept' in row)row.auto_accept=row.auto_accept==='true';
   if('is_open' in row)row.is_open=row.is_open===''?null:row.is_open==='true';
+  if('lat' in row){const a=row.lat!==''&&row.lng!=='';row.lat=a?Number(row.lat):null;row.lng=a?Number(row.lng):null}
   ok(await db.from('restaurants').update(row).eq('id',r.id));say('Restaurant enregistré');route()});
  $('out').onclick=async()=>{await db.auth.signOut();isAdm=null;go('#/')};
  if($('leave'))$('leave').onclick=async()=>{if(!confirm('Quitter l’équipe de ce restaurant ?'))return;try{ok(await db.rpc('team_leave'));say('Vous avez quitté l’équipe');route()}catch(x){fail(x)}};
@@ -537,7 +561,8 @@ function account(d){
 async function menu(slug,mine){
  const cols='id,name,phone,city,address,opening_hours,logo_url,cover_url';
  const get=c=>pub.from('restaurants').select(c).eq('slug',slug).maybeSingle();
- let res=await get(cols+',is_open,cuisine');
+ let res=await get(cols+',is_open,cuisine,lat,lng');
+ if(res.error)res=await get(cols+',is_open,cuisine');
  if(res.error)res=await get(cols);
  const r=ok(res);
  if(mine!==turn)return;
@@ -556,7 +581,7 @@ async function menu(slug,mine){
  const wa=waNum(r.phone),tel=String(r.phone||'').replace(/[^\d+]/g,'');
  show(`<header class="cover" ${bg}><div class="line" style="margin:0"><button class="icon round" id="back" aria-label="Retour">${ic.back}</button><button class="icon round" id="find" aria-label="Rechercher">${ic.search}</button></div>
  <div>${r.logo_url?`<img class="logoimg" src="${esc(r.logo_url)}" alt="">`:''}<h1>${esc(r.name)}</h1>${r.cuisine?`<div>Restaurant · ${esc(r.cuisine)}</div>`:''}${r.is_open==null?'':`<span class="badge" style="float:right;${r.is_open?'':'background:var(--r)'}">${r.is_open?'Ouvert':'Fermé'}</span>`}${rv&&rv.count>0?`<button class="revbtn" id="rev">★ ${Number(rv.avg).toFixed(1)} · ${rv.count} avis</button>`:''}<div>${esc([r.address,r.city].filter(Boolean).join(', '))}</div><div>${esc(r.opening_hours)}</div></div></header>
- <div class="sheet" style="padding-bottom:210px">${tel.length>=6?`<div class="two cta"><a class="btn alt" href="tel:${esc(tel)}">${ic.phone} Appeler</a>${wa?`<a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent('Bonjour, je vous contacte depuis votre menu Menivo.')}">WhatsApp</a>`:''}</div>`:''}${r.is_open===false?'<div class="alert">Ce restaurant est fermé pour le moment. Vous pouvez voir le menu, mais pas commander.</div>':''}<input id="q" type="search" placeholder="Rechercher un plat" aria-label="Rechercher un plat" hidden style="margin:0 0 12px">
+ <div class="sheet" style="padding-bottom:210px">${tel.length>=6||r.lat!=null?`<div class="two cta">${tel.length>=6?`<a class="btn alt" href="tel:${esc(tel)}">${ic.phone} Appeler</a>`:''}${r.lat!=null&&r.lng!=null?`<a class="btn alt" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${r.lat},${r.lng}">${ic.pin} Itinéraire</a>`:''}${wa?`<a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent('Bonjour, je vous contacte depuis votre menu Menivo.')}">WhatsApp</a>`:''}</div>`:''}${r.is_open===false?'<div class="alert">Ce restaurant est fermé pour le moment. Vous pouvez voir le menu, mais pas commander.</div>':''}<input id="q" type="search" placeholder="Rechercher un plat" aria-label="Rechercher un plat" hidden style="margin:0 0 12px">
  <div class="chips" id="chips">${[{id:'',name:'Tous'},...cats].map(c=>`<button data-id="${c.id}" class="${c.id?'':'on'}">${esc(c.name)}</button>`).join('')}</div><div id="list"></div>${noLogo?'':`<p class="muted">Menu créé avec ${logo.replace('class="logo"','class="logo" style="font-size:1rem"')}</p>`}</div>
  <div class="foot" id="foot"></div>`);
  const foot=()=>{const l=[...cart].map(([id,n])=>({...dishes.find(x=>String(x.id)===id),n})),total=l.reduce((s,x)=>s+x.n*Number(x.price),0);
