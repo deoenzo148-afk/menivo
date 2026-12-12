@@ -308,10 +308,17 @@ function createResto(user){
  form('cr',async d=>{ok(await insertResto(user,d));route()});
 }
 async function load(user){
- let r=ok(await db.from('restaurants').select('*').eq('owner_id',user.id).maybeSingle()),role='patron';
- if(!r){ /* invité dans une équipe ? l'invitation devient un accès */
-  try{await db.rpc('accept_invites');const q=await db.rpc('my_team_restaurant');
-   if(!q.error&&q.data&&q.data.restaurant_id){const w=await db.from('restaurants').select('*').eq('id',q.data.restaurant_id).maybeSingle();if(!w.error&&w.data){r=w.data;role=q.data.role}}}catch(e){}}
+ let r=ok(await db.from('restaurants').select('*').eq('owner_id',user.id).maybeSingle()),role='patron',alt=null;
+ /* invité dans une équipe ? l'invitation devient un accès (on peut avoir son restaurant ET travailler pour un autre) */
+ let team=null,fresh=0;
+ try{if(invDone!==user.id){const a=await db.rpc('accept_invites');fresh=a.error?0:+a.data||0;invDone=user.id}
+  const q=await db.rpc('my_team_restaurant');
+  if(!q.error&&q.data&&q.data.restaurant_id){const w=await db.from('restaurants').select('*').eq('id',q.data.restaurant_id).maybeSingle();if(!w.error&&w.data)team={r:w.data,role:q.data.role}}}catch(e){}
+ if(team){
+  let ctx=null;try{if(fresh>0)localStorage.setItem('mv-ctx','team');ctx=localStorage.getItem('mv-ctx')}catch(e){}
+  if(!r||ctx==='team'){if(r)alt={name:r.name,kind:'own'};r=team.r;role=team.role}
+  else alt={name:team.r.name,kind:'team'};
+ }
  ROLE=role;
  if(!r){if(!user.user_metadata?.owner_name){createResto(user);return null}r=ok(await insertResto(user,user.user_metadata))}
  const [cats,dishes,sub]=(await Promise.all([
@@ -340,7 +347,7 @@ async function load(user){
  try{const q=await db.from('payment_requests').select('*').eq('restaurant_id',r.id).order('created_at',{ascending:false}).limit(5);if(!q.error)pays=q.data}catch(e){}
  if(isAdm===null){try{isAdm=(await db.rpc('menivo_is_admin')).data===true}catch(e){isAdm=false}}
  if(isAdm){try{const a=await db.rpc('admin_payments');if(!a.error)payPending=a.data.filter(x=>x.status==='en_attente').length}catch(e){}}
- return {user,r,cats,dishes,images,pending,views,plan,end,days,hidden,status,adm:isAdm,plans,payInfo,pays,payPending,rvw,lims,lim,role,free,link:here()+'#/m/'+r.slug};
+ return {user,r,cats,dishes,images,pending,views,plan,end,days,hidden,status,adm:isAdm,plans,payInfo,pays,payPending,rvw,lims,lim,role,alt,free,link:here()+'#/m/'+r.slug};
 }
 const pick=(name,label,cur,id)=>`<div class="pick"><span>${label}</span><label class="pickbtn ${cur?'has':''}" for="${id}">${cur?`<img src="${esc(cur)}" alt="">`:ic.plus}<em>${cur?'Changer la photo':'Ajouter une photo'}</em></label><input class="vh" type="file" id="${id}" name="${name}" accept="image/*"></div>`;
 function pickInit(){app.querySelectorAll('.pick input[type=file]').forEach(i=>i.onchange=()=>{const f=i.files[0];if(!f)return;const b=i.parentNode.querySelector('.pickbtn');b.classList.add('has');
@@ -353,7 +360,7 @@ const parseGps=t=>{t=decodeURIComponent(String(t||'').trim());const pats=[/@(-?\
  for(const p of pats){const m=t.match(p);if(m){const a=+m[1],b=+m[2];if(Math.abs(a)<=90&&Math.abs(b)<=180)return {lat:a,lng:b}}}return null};
 const cap=x=>String(x).replace(/^./,c=>c.toUpperCase());
 const backBtn=`<a class="icon btn" style="background:none" href="#/tableau" aria-label="Retour">${ic.back}</a>`;
-let ROLE='patron';
+let ROLE='patron',invDone=null;
 const tabs=on=>`<nav class="tabs">${[['tableau',ic.home,'Accueil'],['menu',ic.fork,'Menu'],['commandes',ic.bag,'Commandes'],['qr',ic.qr,'QR Code'],['compte',ic.user,'Compte']].filter(t=>ROLE!=='cuisine'||t[0]==='commandes'||t[0]==='compte').map(([h,i,l])=>`<a class="${on===h?'on':''}" href="#/${h}">${i}${l}</a>`).join('')}</nav>`;
 const alertHidden=d=>d.hidden?'<div class="alert">Votre menu est actuellement masqué au public.</div>':'';
 
@@ -569,6 +576,7 @@ function account(d){
   ${d.pays.length?`<div class="sec">Mes demandes de paiement</div>${d.pays.map(p=>`<div class="card line"><div><b>${p.months} mois · ${esc(String(p.plan).replace(/^./,c=>c.toUpperCase()))}</b><div class="muted" style="font-size:.82rem">${fcfa(p.amount)} · ${when(p.created_at)}</div></div><span class="st ${PS[p.status][1]}">${PS[p.status][0]}</span></div>`).join('')}`:''}`:'';
  show(`${bar('Mon compte',backBtn)}<div class="sheet">
  <div class="prof">${r.logo_url?`<img class="ava" src="${esc(r.logo_url)}" alt="">`:`<div class="ava">${esc(r.name[0]||'?')}</div>`}<div style="min-width:0"><h2 style="margin:0;font-size:1.25rem">${esc(r.name)}</h2><div class="muted" style="word-break:break-all">${esc(user.email)}</div></div></div>
+ ${d.alt?`<div class="card" id="altbox" style="margin-bottom:12px"><b>Plusieurs restaurants</b><p class="muted" style="margin:6px 0 10px">Vous êtes actuellement sur <b>${esc(d.r.name)}</b>. ${d.alt.kind==='team'?'Vous faites aussi partie de l’équipe de':'Vous avez aussi votre restaurant'} <b>${esc(d.alt.name)}</b>.</p><button type="button" class="alt wide" id="altgo">Passer sur ${esc(d.alt.name)}</button></div>`:''}
  ${d.role!=='patron'?`<div class="card">Votre rôle : <b>${d.role==='gerant'?'Gérant':'Cuisinier'}</b> dans ce restaurant.<p class="muted" style="margin:6px 0 0">${d.role==='gerant'?'Vous gérez les commandes, le menu et les réglages. L’abonnement et l’équipe sont réservés au patron.':'Vous voyez les commandes et vous les traitez.'}</p></div>`:`<div class="subc"><span class="pill">${state}</span><div class="big">${days} <small>jour${days>1?'s':''} restant${days>1?'s':''}</small></div><div>Formule ${esc(plan)}</div>
   <div class="meta"><span>Fin de période</span><b>${d.end.toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})}</b></div></div>${d.free?`<div class="card" id="freebox" style="margin-top:12px"><b>Période gratuite de lancement</b><p class="muted" style="margin:6px 0 0">Menivo est gratuit pour tous jusqu’au ${new Date(d.free+'T00:00:00').toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})}. Nous vous préviendrons avant la fin de cette période.</p></div>`:''}`}
  ${d.lim?`<div class="sec">Votre formule ${esc(cap(d.plan))} comprend</div><div class="card" id="limbox"><div>• Plats : <b>${d.dishes.length} / ${d.lim.max_products==null?'illimité':d.lim.max_products}</b></div><div>• Photos par plat : <b>${d.lim.max_photos}</b></div><div>• Commandes en ligne : <b>${d.lim.allow_orders?'oui':'non'}</b></div><div>• Statistiques détaillées : <b>${d.lim.allow_stats?'oui':'non'}</b></div><div>• Logo Menivo sur votre menu : <b>${d.lim.hide_branding?'retiré':'visible'}</b></div></div>`:''}
@@ -601,6 +609,7 @@ function account(d){
   if('lat' in row){const a=row.lat!==''&&row.lng!=='';row.lat=a?Number(row.lat):null;row.lng=a?Number(row.lng):null}
   ok(await db.from('restaurants').update(row).eq('id',r.id));say('Restaurant enregistré');route()});
  $('out').onclick=async()=>{await db.auth.signOut();isAdm=null;go('#/')};
+ if($('altgo'))$('altgo').onclick=()=>{try{localStorage.setItem('mv-ctx',d.alt.kind==='team'?'team':'own')}catch(e){}go('#/tableau');route()};
  if($('leave'))$('leave').onclick=async()=>{if(!confirm('Quitter l’équipe de ce restaurant ?'))return;try{ok(await db.rpc('team_leave'));say('Vous avez quitté l’équipe');route()}catch(x){fail(x)}};
 }
 
