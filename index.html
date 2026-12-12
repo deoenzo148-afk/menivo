@@ -452,6 +452,23 @@ function showReviews(rv,name){
 /* ---------- notifications de commande sur le téléphone ---------- */
 const VAPID_PUBLIC='BCwQ4di5BEF44HZuVGLsJllPK6XuIEVBwd-NzmtQOUBjWqKWq46HfhSoNepvZytA_-FFMvv1U4tGydVbD2tOKj8';
 const b64u=t=>{const b=atob((t+'='.repeat((4-t.length%4)%4)).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0))};
+async function teamInit(d){
+ const box=$('teambox');if(!box)return;
+ const RL={gerant:'Gérant',cuisine:'Cuisinier'};
+ if(!d.lim.max_members){box.innerHTML=`<b>Équipe</b><p class="muted" style="margin:6px 0 0">Invitez des gérants et des cuisiniers sur votre restaurant avec la formule Business. Chacun se connecte avec son propre compte.</p>`;return}
+ let t;try{const q=await db.rpc('team_list');if(q.error)throw q.error;t=q.data}catch(e){box.innerHTML='<p class="muted">L’équipe n’est pas encore installée : lancez les scripts du lot M dans Supabase.</p>';return}
+ const n=t.members.length+t.invites.length,full=n>=t.max;
+ const opts=v=>Object.entries(RL).map(([k,l])=>`<option value="${k}" ${k===v?'selected':''}>${l}</option>`).join('');
+ box.innerHTML=`<div class="line"><b>Équipe</b><span class="muted">${n} / ${t.max} personnes</span></div>
+  <p class="muted" style="margin:6px 0 10px">Gérant : tout faire sur le restaurant. Cuisinier : voir et traiter les commandes seulement.</p>
+  ${t.members.map(m=>`<div class="card" style="margin:0 0 8px"><b style="word-break:break-all">${esc(m.email)}</b><div class="line" style="margin-top:6px"><select class="trole" data-id="${m.user_id}" aria-label="Rôle">${opts(m.role)}</select><button type="button" class="alt small trem" data-id="${m.user_id}">Retirer</button></div></div>`).join('')}
+  ${t.invites.map(m=>`<div class="card" style="margin:0 0 8px"><b style="word-break:break-all">${esc(m.email)}</b><div class="line" style="margin-top:6px"><span class="st">Invité · ${RL[m.role]} · en attente</span><button type="button" class="alt small trem" data-e="${esc(m.email)}">Retirer</button></div></div>`).join('')}
+  ${full?'<p class="muted">Équipe complète. Retirez quelqu’un pour en inviter un autre.</p>':`<form id="teamf"><label>E-mail de la personne<input name="email" type="email" required maxlength="120" autocomplete="off" placeholder="prenom@exemple.com"></label><label>Rôle<select name="role">${opts('cuisine')}</select></label><button class="wide">Inviter</button><p class="muted" style="margin:8px 0 0">La personne doit créer un compte Menivo (ou se connecter avec Google) avec <b>cette adresse</b> : son accès s’active tout seul. Prévenez-la vous-même, par exemple sur WhatsApp, avec ce lien : ${esc(here())}</p></form>`}`;
+ const again=()=>teamInit(d);
+ if($('teamf'))form('teamf',async v=>{ok(await db.rpc('team_invite',{p_email:v.email,p_role:v.role}));say('Invitation enregistrée');await again()});
+ box.querySelectorAll('.trole').forEach(el=>el.onchange=async()=>{try{ok(await db.rpc('team_set_role',{p_user:el.dataset.id,p_role:el.value}));say('Rôle modifié')}catch(x){fail(x)}await again()});
+ box.querySelectorAll('.trem').forEach(el=>el.onclick=async()=>{if(!confirm('Retirer cette personne de l’équipe ?'))return;try{ok(await db.rpc('team_remove',{p_user:el.dataset.id||null,p_email:el.dataset.e||null}));say('Personne retirée')}catch(x){fail(x)}await again()});
+}
 async function pushInit(){
  const box=$('pushbox');if(!box)return;
  const draw=(t,btn)=>{box.innerHTML=`<div style="${btn?'margin-bottom:10px':''}">${t}</div>${btn?`<button class="wide" id="pushbtn" type="button">${btn}</button>`:''}`};
@@ -488,6 +505,7 @@ function account(d){
  ${d.lim?`<div class="sec">Votre formule ${esc(cap(d.plan))} comprend</div><div class="card" id="limbox"><div>• Plats : <b>${d.dishes.length} / ${d.lim.max_products==null?'illimité':d.lim.max_products}</b></div><div>• Photos par plat : <b>${d.lim.max_photos}</b></div><div>• Commandes en ligne : <b>${d.lim.allow_orders?'oui':'non'}</b></div><div>• Statistiques détaillées : <b>${d.lim.allow_stats?'oui':'non'}</b></div><div>• Logo Menivo sur votre menu : <b>${d.lim.hide_branding?'retiré':'visible'}</b></div></div>`:''}
  ${d.plans?`<div class="sec">Formules et tarifs</div>${d.plans.map(p=>`<div class="card line" style="${String(d.plan).toLowerCase()===p.code?'border:2px solid var(--o)':''}"><div><b>${esc(p.label)}</b>${String(d.plan).toLowerCase()===p.code?' <span class="st">Votre formule</span>':''}${p.description?`<div class="muted" style="font-size:.82rem">${esc(p.description)}</div>`:''}</div><b>${p.price==null?'Bientôt':fcfa(p.price)+' / mois'}</b></div>`).join('')}
  <div class="sec">Comment payer</div><div class="card"><div style="white-space:pre-line">${d.payInfo?esc(d.payInfo):'Les modalités de paiement seront communiquées bientôt.'}</div><p class="muted" style="margin:8px 0 0">Après votre paiement, l’administrateur active votre abonnement. Le paiement en ligne automatique n’est pas encore disponible.</p></div>${payBox}`:`<p class="muted" style="margin-top:10px">Le paiement en ligne de l’abonnement n’est pas encore disponible.</p>`}
+ ${d.lim&&d.lim.max_members!==undefined?`<div class="sec">Mon équipe</div><div class="card" id="teambox">Chargement…</div>`:''}
  <div class="sec">Notifications de commande</div><div class="card" id="pushbox">Chargement…</div>
  <form id="resto"><div class="sec">Mon restaurant</div>${field('name','Nom',r.name,'required minlength="2" maxlength="80"')}
  ${'cuisine' in r?`${'auto_accept' in r?`<label>Commandes<select name="auto_accept">${[['false','Je réponds moi-même à chaque commande'],['true','Accepter automatiquement']].map(([v,t])=>`<option value="${v}" ${String(!!r.auto_accept)===v?'selected':''}>${t}</option>`).join('')}</select></label>`:''}
@@ -497,7 +515,7 @@ function account(d){
  <button class="wide">Enregistrer</button></form>
  ${d.adm?'<a class="btn wide" href="#/admin" style="margin-top:14px">Espace administrateur</a>':''}
  <button class="alt wide" id="out" style="margin-top:14px">Se déconnecter</button></div>${tabs('compte')}`);
- pickInit();pushInit();
+ pickInit();pushInit();teamInit(d);
  if($('payf')){const q=s=>$('payf').querySelector(s),upd=()=>{const p=d.plans.find(x=>x.code===q('[name=plan]').value);$('payamt').textContent=p&&p.price!=null?'Montant à payer : '+fcfa(p.price*+q('[name=months]').value)+(+q('[name=months]').value===12?' · vous recevez 13 mois':''):''};$('payf').onchange=upd;upd();
   form('payf',async v=>{ok(await db.rpc('request_payment',{p_plan:v.plan,p_months:+v.months,p_method:v.method,p_phone:v.sender_phone,p_ref:v.reference||''}));say('Merci ! Nous vérifions votre paiement.');route()})}
  form('resto',async({logo,cover,...row})=>{if(logo.size)row.logo_url=await upload(r.id,logo);if(cover.size)row.cover_url=await upload(r.id,cover);
