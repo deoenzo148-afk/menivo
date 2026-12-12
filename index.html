@@ -90,9 +90,15 @@ input[type=checkbox]{display:inline;width:auto;margin:0 8px 0 0}
 .qrbox{background:#fff;border-radius:20px;box-shadow:0 6px 30px #0000001c;padding:8px;width:min(260px,80%);margin:20px auto}.qrbox svg{width:100%;height:auto;display:block}
 .stack{display:flex;flex-direction:column;gap:10px}
 .state{background:var(--g);border-radius:14px;padding:14px;font-weight:600;font-size:.9rem}
+.lsec{padding-top:26px}.lsec h2{margin:0 0 12px}.lsteps,.lfeat,.lplans{display:grid;gap:12px}
+ .lsteps>div{display:flex;gap:12px;align-items:flex-start}.lsteps b{flex:none;width:34px;height:34px;border-radius:50%;background:var(--o);color:#fff;display:grid;place-items:center}.lsteps p{margin:0}
+ .lfeat>div{display:flex;gap:12px;align-items:flex-start}.lfeat svg{flex:none;width:26px;height:26px;color:var(--o)}
+ .lp ul{margin:8px 0 0;padding-left:18px}.lp li{margin:3px 0}.lpp{font-size:1.5rem;font-weight:800;margin:2px 0}.lpp small{font-size:.8rem;font-weight:500;color:#666}
+ @media(min-width:760px){.lsteps,.lfeat,.lplans{grid-template-columns:repeat(3,1fr)}}
 @media(min-width:860px){
  .page.land{max-width:1080px}.land .hero{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center;padding:40px}
  .land .row{margin:0}.land .hero h1{font-size:3rem}
+
 }
 @media(max-width:350px){.quick{grid-template-columns:1fr 1fr}.thumb{width:86px;height:80px}}
 @media(prefers-reduced-motion:reduce){.spin{animation-duration:3s}}
@@ -208,9 +214,41 @@ function landing(){
  <p class="lead">Partagez votre menu avec un QR code et attirez plus de clients</p>
  <a class="btn" href="#/inscription">Créer mon menu ${ic.arrow}</a></div>
  <div class="row"><div><div class="feat">${ic.bolt}<span>Rapide<br>et facile</span></div><div class="feat">${ic.shield}<span>Sécurisé</span></div><div class="feat">${ic.qr}<span>QR code<br>à partager</span></div></div><img src="${HERO}" alt="Exemple de menu sur téléphone"></div></div>
- <div class="pad">Déjà un compte ?<br><a href="#/connexion"><b>Se connecter</b></a> <span class="o">→</span><p class="muted">Essai gratuit de 7 jours.</p></div>`,'land');
+ <section class="pad lsec"><h2>Comment ça marche</h2><div class="lsteps">
+  <div><b>1</b><p><strong>Créez votre menu</strong><br>Ajoutez vos plats, vos prix et vos photos depuis votre téléphone.</p></div>
+  <div><b>2</b><p><strong>Partagez le QR code</strong><br>Imprimez-le ou envoyez le lien sur WhatsApp : vos clients voient le menu tout de suite.</p></div>
+  <div><b>3</b><p><strong>Recevez les commandes</strong><br>Vous êtes prévenu sur votre téléphone et vous suivez chaque commande.</p></div></div></section>
+ <section class="pad lsec"><h2>Ce que vous obtenez</h2><div class="lfeat">
+  <div>${ic.qr}<span><strong>Menu et QR code</strong><br>Un lien et un QR code à vous, toujours à jour.</span></div>
+  <div>${ic.bag}<span><strong>Commandes en ligne</strong><br>Retrait ou livraison, avec un suivi pour le client. Vous payez à la remise, il n’y a pas de paiement en ligne.</span></div>
+  <div>${ic.bolt}<span><strong>Notifications</strong><br>Votre téléphone sonne à chaque nouvelle commande.</span></div>
+  <div>${ic.pin}<span><strong>Itinéraire GPS</strong><br>Vos clients vous trouvent en un geste, et vous trouvez le client en livraison.</span></div>
+  <div>${ic.shield}<span><strong>Avis de vrais clients</strong><br>Seules les commandes terminées permettent de donner un avis.</span></div>
+  <div>${ic.user}<span><strong>Votre équipe</strong><br>Invitez un gérant ou un cuisinier (formule Business).</span></div></div></section>
+ <section class="pad lsec" id="lplans" hidden><h2>Les formules</h2><p class="muted" style="margin-top:0">Essai gratuit de 7 jours, sans engagement. Prix en FCFA par mois.</p><div id="lplist" class="lplans"></div></section>
+ <section class="pad lsec"><h2>Questions fréquentes</h2>
+  <details class="card"><summary><b>Comment je paie l’abonnement ?</b></summary><p class="muted">Par Orange Money ou Wave. Vous nous envoyez la preuve depuis votre compte et votre abonnement est activé dès que nous l’avons vérifiée.</p></details>
+  <details class="card"><summary><b>Que se passe-t-il après les 7 jours d’essai ?</b></summary><p class="muted">Vous avez 3 jours de grâce pour renouveler. Ensuite, votre menu est masqué jusqu’au paiement. Vous ne perdez aucun plat.</p></details>
+  <details class="card"><summary><b>Mes clients doivent-ils créer un compte ?</b></summary><p class="muted">Non. Ils ouvrent le lien, choisissent leurs plats et envoient leur commande.</p></details>
+  <details class="card"><summary><b>Puis-je changer de formule ?</b></summary><p class="muted">Oui, à tout moment. Vos plats sont conservés.</p></details></section>
+ <div class="pad" style="text-align:center"><a class="btn" href="#/inscription">Créer mon menu ${ic.arrow}</a><p style="margin-top:18px">Déjà un compte ?<br><a href="#/connexion"><b>Se connecter</b></a> <span class="o">→</span></p>
+  <p class="muted"><a href="#/confidentialite">Confidentialité</a> · <a href="#/conditions">Conditions d’utilisation</a></p></div>`,'land');
  $('burger').onclick=()=>$('drawer').classList.add('on');
+ landPlans();
  $('drawer').onclick=e=>{if(e.target.id==='drawer')e.target.classList.remove('on')};
+}
+
+/* formules affichées depuis la base : toujours identiques à ce que l'administrateur a réglé */
+async function landPlans(){
+ try{const [a,b]=await Promise.all([pub.from('plans').select('*').order('position'),pub.from('plan_limits').select('*')]);
+  if(a.error||!a.data||!a.data.length||!$('lplist'))return;
+  const L=Object.fromEntries((b.data||[]).map(x=>[x.plan,x]));
+  $('lplist').innerHTML=a.data.map(p=>{const l=L[p.code];const li=l?[
+   `${l.max_products==null?'Plats illimités':l.max_products+' plats'}`,`${l.max_photos} photo${l.max_photos>1?'s':''} par plat`,
+   l.allow_orders?'Commandes en ligne et notifications':'Menu et QR code (sans commandes en ligne)',l.allow_stats?'Statistiques détaillées':'',
+   l.max_members>0?`Équipe : jusqu’à ${l.max_members} personnes`:'',l.hide_branding?'Sans le logo Menivo sur votre menu':''].filter(Boolean):[];
+   return `<div class="card lp"><b>${esc(p.label)}</b><div class="lpp">${p.price!=null?fcfa(p.price)+' <small>/ mois</small>':'Bientôt'}</div>${p.description?`<p class="muted" style="margin:4px 0">${esc(p.description)}</p>`:''}<ul>${li.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`}).join('');
+  $('lplans').hidden=false}catch(e){}
 }
 
 /* ---------- 3. connexion et inscription ---------- */
