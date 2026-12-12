@@ -212,6 +212,7 @@ function landing(){
  <div class="drawer" id="drawer"><nav>${logo}<a class="btn" href="#/inscription">Créer mon menu</a><a class="btn ghost" href="#/connexion">Se connecter</a></nav></div>
  <div class="hero pad"><div><h1>Créez votre<br>menu numérique<br><span class="o">en quelques clics</span></h1>
  <p class="lead">Partagez votre menu avec un QR code et attirez plus de clients</p>
+ <p class="o" id="lfree" hidden style="font-weight:800;margin:0 0 14px"></p>
  <a class="btn" href="#/inscription">Créer mon menu ${ic.arrow}</a></div>
  <div class="row"><div><div class="feat">${ic.bolt}<span>Rapide<br>et facile</span></div><div class="feat">${ic.shield}<span>Sécurisé</span></div><div class="feat">${ic.qr}<span>QR code<br>à partager</span></div></div><img src="${HERO}" alt="Exemple de menu sur téléphone"></div></div>
  <section class="pad lsec"><h2>Comment ça marche</h2><div class="lsteps">
@@ -225,10 +226,10 @@ function landing(){
   <div>${ic.pin}<span><strong>Itinéraire GPS</strong><br>Vos clients vous trouvent en un geste, et vous trouvez le client en livraison.</span></div>
   <div>${ic.shield}<span><strong>Avis de vrais clients</strong><br>Seules les commandes terminées permettent de donner un avis.</span></div>
   <div>${ic.user}<span><strong>Votre équipe</strong><br>Invitez un gérant ou un cuisinier (formule Business).</span></div></div></section>
- <section class="pad lsec" id="lplans" hidden><h2>Les formules</h2><p class="muted" style="margin-top:0">Essai gratuit de 7 jours, sans engagement. Prix en FCFA par mois.</p><div id="lplist" class="lplans"></div></section>
+ <section class="pad lsec" id="lplans" hidden><h2>Les formules</h2><p class="muted" style="margin-top:0" id="lfreep">Essai gratuit de 7 jours, sans engagement. Prix en FCFA par mois.</p><div id="lplist" class="lplans"></div></section>
  <section class="pad lsec"><h2>Questions fréquentes</h2>
   <details class="card"><summary><b>Comment je paie l’abonnement ?</b></summary><p class="muted">Par Orange Money ou Wave. Vous nous envoyez la preuve depuis votre compte et votre abonnement est activé dès que nous l’avons vérifiée.</p></details>
-  <details class="card"><summary><b>Que se passe-t-il après les 7 jours d’essai ?</b></summary><p class="muted">Vous avez 3 jours de grâce pour renouveler. Ensuite, votre menu est masqué jusqu’au paiement. Vous ne perdez aucun plat.</p></details>
+  <details class="card"><summary><b id="lfaq2">Que se passe-t-il après les 7 jours d’essai ?</b></summary><p class="muted" id="lfaq2p">Vous avez 3 jours de grâce pour renouveler. Ensuite, votre menu est masqué jusqu’au paiement. Vous ne perdez aucun plat.</p></details>
   <details class="card"><summary><b>Mes clients doivent-ils créer un compte ?</b></summary><p class="muted">Non. Ils ouvrent le lien, choisissent leurs plats et envoient leur commande.</p></details>
   <details class="card"><summary><b>Puis-je changer de formule ?</b></summary><p class="muted">Oui, à tout moment. Vos plats sont conservés.</p></details></section>
  <div class="pad" style="text-align:center"><a class="btn" href="#/inscription">Créer mon menu ${ic.arrow}</a><p style="margin-top:18px">Déjà un compte ?<br><a href="#/connexion"><b>Se connecter</b></a> <span class="o">→</span></p>
@@ -240,6 +241,12 @@ function landing(){
 
 /* formules affichées depuis la base : toujours identiques à ce que l'administrateur a réglé */
 async function landPlans(){
+ try{const f=await pub.rpc('free_period');if(!f.error&&f.data&&$('lfree')){
+  const dt=new Date(f.data+'T00:00:00').toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'});
+  $('lfree').textContent='🎁 Gratuit jusqu’au '+dt;$('lfree').hidden=false;
+  $('lfreep').textContent='Gratuit pour tous jusqu’au '+dt+', avec toutes les fonctions de la formule Pro. Nous vous préviendrons avant la fin de cette période. Prix en FCFA par mois, une fois la période gratuite terminée.';
+  $('lfaq2').textContent='Que se passe-t-il à la fin de la période gratuite ?';
+  $('lfaq2p').textContent='Nous vous préviendrons avant la fin. Vous choisissez alors une formule. Sans paiement, après 3 jours de grâce, votre menu est masqué. Vous ne perdez aucun plat.'}}catch(e){}
  try{const [a,b]=await Promise.all([pub.from('plans').select('*').order('position'),pub.from('plan_limits').select('*')]);
   if(a.error||!a.data||!a.data.length||!$('lplist'))return;
   const L=Object.fromEntries((b.data||[]).map(x=>[x.plan,x]));
@@ -323,6 +330,7 @@ async function load(user){
  const plan=String(sub.plan).replace(/^./,c=>c.toUpperCase());
  const status=r.suspended?'Compte suspendu':days>0?`Formule ${plan} · ${days} jour${days>1?'s':''} restant${days>1?'s':''}`:hidden?'Abonnement expiré':'Délai de grâce en cours';
  let plans=null,payInfo=null;
+ let free=null;try{const q=await db.rpc('free_period');if(!q.error&&q.data)free=q.data}catch(e){}
  try{const pr=await db.from('plans').select('*').order('position');if(!pr.error)plans=pr.data;
   const sr=await db.from('site_settings').select('*').eq('key','pay_info').maybeSingle();if(!sr.error)payInfo=sr.data?.value||''}catch(e){}
  let lims=null,lim=null;
@@ -332,7 +340,7 @@ async function load(user){
  try{const q=await db.from('payment_requests').select('*').eq('restaurant_id',r.id).order('created_at',{ascending:false}).limit(5);if(!q.error)pays=q.data}catch(e){}
  if(isAdm===null){try{isAdm=(await db.rpc('menivo_is_admin')).data===true}catch(e){isAdm=false}}
  if(isAdm){try{const a=await db.rpc('admin_payments');if(!a.error)payPending=a.data.filter(x=>x.status==='en_attente').length}catch(e){}}
- return {user,r,cats,dishes,images,pending,views,plan,end,days,hidden,status,adm:isAdm,plans,payInfo,pays,payPending,rvw,lims,lim,role,link:here()+'#/m/'+r.slug};
+ return {user,r,cats,dishes,images,pending,views,plan,end,days,hidden,status,adm:isAdm,plans,payInfo,pays,payPending,rvw,lims,lim,role,free,link:here()+'#/m/'+r.slug};
 }
 const pick=(name,label,cur,id)=>`<div class="pick"><span>${label}</span><label class="pickbtn ${cur?'has':''}" for="${id}">${cur?`<img src="${esc(cur)}" alt="">`:ic.plus}<em>${cur?'Changer la photo':'Ajouter une photo'}</em></label><input class="vh" type="file" id="${id}" name="${name}" accept="image/*"></div>`;
 function pickInit(){app.querySelectorAll('.pick input[type=file]').forEach(i=>i.onchange=()=>{const f=i.files[0];if(!f)return;const b=i.parentNode.querySelector('.pickbtn');b.classList.add('has');
@@ -562,7 +570,7 @@ function account(d){
  show(`${bar('Mon compte',backBtn)}<div class="sheet">
  <div class="prof">${r.logo_url?`<img class="ava" src="${esc(r.logo_url)}" alt="">`:`<div class="ava">${esc(r.name[0]||'?')}</div>`}<div style="min-width:0"><h2 style="margin:0;font-size:1.25rem">${esc(r.name)}</h2><div class="muted" style="word-break:break-all">${esc(user.email)}</div></div></div>
  ${d.role!=='patron'?`<div class="card">Votre rôle : <b>${d.role==='gerant'?'Gérant':'Cuisinier'}</b> dans ce restaurant.<p class="muted" style="margin:6px 0 0">${d.role==='gerant'?'Vous gérez les commandes, le menu et les réglages. L’abonnement et l’équipe sont réservés au patron.':'Vous voyez les commandes et vous les traitez.'}</p></div>`:`<div class="subc"><span class="pill">${state}</span><div class="big">${days} <small>jour${days>1?'s':''} restant${days>1?'s':''}</small></div><div>Formule ${esc(plan)}</div>
-  <div class="meta"><span>Fin de période</span><b>${d.end.toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})}</b></div></div>`}
+  <div class="meta"><span>Fin de période</span><b>${d.end.toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})}</b></div></div>${d.free?`<div class="card" id="freebox" style="margin-top:12px"><b>Période gratuite de lancement</b><p class="muted" style="margin:6px 0 0">Menivo est gratuit pour tous jusqu’au ${new Date(d.free+'T00:00:00').toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})}. Nous vous préviendrons avant la fin de cette période.</p></div>`:''}`}
  ${d.lim?`<div class="sec">Votre formule ${esc(cap(d.plan))} comprend</div><div class="card" id="limbox"><div>• Plats : <b>${d.dishes.length} / ${d.lim.max_products==null?'illimité':d.lim.max_products}</b></div><div>• Photos par plat : <b>${d.lim.max_photos}</b></div><div>• Commandes en ligne : <b>${d.lim.allow_orders?'oui':'non'}</b></div><div>• Statistiques détaillées : <b>${d.lim.allow_stats?'oui':'non'}</b></div><div>• Logo Menivo sur votre menu : <b>${d.lim.hide_branding?'retiré':'visible'}</b></div></div>`:''}
  ${d.plans?`<div class="sec">Formules et tarifs</div>${d.plans.map(p=>`<div class="card line" style="${String(d.plan).toLowerCase()===p.code?'border:2px solid var(--o)':''}"><div><b>${esc(p.label)}</b>${String(d.plan).toLowerCase()===p.code?' <span class="st">Votre formule</span>':''}${p.description?`<div class="muted" style="font-size:.82rem">${esc(p.description)}</div>`:''}</div><b>${p.price==null?'Bientôt':fcfa(p.price)+' / mois'}</b></div>`).join('')}
  ${d.role==='patron'?`<div class="sec">Comment payer</div><div class="card"><div style="white-space:pre-line">${d.payInfo?esc(d.payInfo):'Les modalités de paiement seront communiquées bientôt.'}</div><p class="muted" style="margin:8px 0 0">Après votre paiement, l’administrateur active votre abonnement. Le paiement en ligne automatique n’est pas encore disponible.</p></div>${payBox}`:`<p class="muted" style="margin-top:10px">Le paiement en ligne de l’abonnement n’est pas encore disponible.</p>`}`:''}
@@ -755,6 +763,11 @@ async function adminPage(d,mine){
   <form id="limf">${['starter','pro','business'].map(c=>{const x=d.lims.find(y=>y.plan===c)||{};return `<div class="sec">${esc(cap(c))}</div>${field('mp_'+c,'Plats maximum (vide = illimité)',x.max_products,'type="number" min="1" step="1" inputmode="numeric"')}<label>Photos par plat<select name="ph_${c}">${[1,2,3].map(n=>`<option value="${n}" ${x.max_photos===n?'selected':''}>${n}</option>`).join('')}</select></label>
    <label><input type="checkbox" name="or_${c}" ${x.allow_orders?'checked':''}>Commandes en ligne</label><label><input type="checkbox" name="st_${c}" ${x.allow_stats?'checked':''}>Statistiques détaillées</label><label><input type="checkbox" name="br_${c}" ${x.hide_branding?'checked':''}>Retirer « Menu créé avec Menivo »</label>`}).join('')}
   <button class="wide">Enregistrer les limites</button></form></details>`:'<p class="muted">Les limites ne sont pas installées : lancez le script du lot K dans Supabase.</p>'}
+ <details class="card" style="margin-top:12px"><summary><b>Période gratuite</b></summary>
+  <p class="muted">${d.free?`Gratuit pour tous jusqu’au <b>${new Date(d.free+'T00:00:00').toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})}</b>.`:'Aucune période gratuite en cours : chaque nouveau restaurant a 7 jours d’essai.'}</p>
+  <form id="freef"><label>Gratuit jusqu’au<input type="date" name="until" value="${d.free||''}"></label><button class="wide">Enregistrer la date</button></form>
+  <button type="button" class="alt wide" id="freeoff" style="margin-top:8px">Retirer la période gratuite</button>
+  <p class="muted" style="margin:8px 0 0">Les restaurants existants sont prolongés jusqu’à cette date (les Starter passent en Pro). Les nouveaux restaurants aussi. Retirer la date ne réduit pas les abonnements déjà prolongés.</p></details>
  ${d.plans?`<details class="card" style="margin-top:12px"><summary><b>Tarifs et paiement</b></summary>
   <form id="plansf">${d.plans.map(p=>`<div class="sec">${esc(p.label)}</div>${field('price_'+p.code,'Prix par mois en FCFA (vide = bientôt)',p.price,'type="number" min="0" step="1" inputmode="numeric"')}${field('desc_'+p.code,'Description courte',p.description,'maxlength="300"')}`).join('')}
   <div class="sec">Comment payer</div><label>Texte affiché aux restaurants<textarea name="pay_info" maxlength="600" placeholder="Ex. : Envoyez le montant par Orange Money au numéro … au nom de …">${esc(d.payInfo||'')}</textarea></label>
@@ -778,6 +791,8 @@ async function adminPage(d,mine){
    ok(await db.rpc('admin_set_subscription',{p_id:id,p_plan:p,p_days:days}));say('Abonnement mis à jour');route()});
   click('.susp',async(id,b)=>{const v=b.dataset.v==='1';if(!confirm(`${v?'Suspendre':'Réactiver'} ${b.dataset.n} ?`))return;
    ok(await db.rpc('admin_set_suspended',{p_id:id,p_value:v}));say(v?'Restaurant suspendu':'Restaurant réactivé');route()})};
+ form('freef',async v=>{if(!v.until)throw new Error('Choisissez une date.');const n=ok(await db.rpc('admin_set_free_period',{p_until:v.until}));say('Période gratuite enregistrée ('+n+' restaurant'+(n>1?'s':'')+' prolongé'+(n>1?'s':'')+')');route()});
+ if($('freeoff'))$('freeoff').onclick=async()=>{if(!confirm('Retirer la période gratuite ?'))return;try{ok(await db.rpc('admin_set_free_period',{p_until:null}));say('Période gratuite retirée');route()}catch(x){fail(x)}};
  form('limf',async v=>{for(const c of['starter','pro','business']){const raw=String(v['mp_'+c]??'').trim();
    ok(await db.rpc('admin_set_plan_limits',{p_plan:c,p_products:raw===''?null:Math.round(Number(raw)),p_photos:+v['ph_'+c],p_orders:!!v['or_'+c],p_stats:!!v['st_'+c],p_branding:!!v['br_'+c]}))}
   say('Limites enregistrées');route()});
