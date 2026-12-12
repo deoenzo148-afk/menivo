@@ -283,17 +283,20 @@ async function load(user){
  let plans=null,payInfo=null;
  try{const pr=await db.from('plans').select('*').order('position');if(!pr.error)plans=pr.data;
   const sr=await db.from('site_settings').select('*').eq('key','pay_info').maybeSingle();if(!sr.error)payInfo=sr.data?.value||''}catch(e){}
+ let lims=null,lim=null;
+ try{const q=await db.from('plan_limits').select('*');if(!q.error&&q.data&&q.data.length){lims=q.data;lim=lims.find(x=>x.plan===String(sub.plan).toLowerCase())||null}}catch(e){}
  let rvw=null;try{const q=await db.rpc('public_reviews',{p_slug:r.slug});if(!q.error)rvw=q.data}catch(e){}
  let pays=null,payPending=0;
  try{const q=await db.from('payment_requests').select('*').eq('restaurant_id',r.id).order('created_at',{ascending:false}).limit(5);if(!q.error)pays=q.data}catch(e){}
  if(isAdm===null){try{isAdm=(await db.rpc('menivo_is_admin')).data===true}catch(e){isAdm=false}}
  if(isAdm){try{const a=await db.rpc('admin_payments');if(!a.error)payPending=a.data.filter(x=>x.status==='en_attente').length}catch(e){}}
- return {user,r,cats,dishes,images,pending,views,plan,end,days,hidden,status,adm:isAdm,plans,payInfo,pays,payPending,rvw,link:here()+'#/m/'+r.slug};
+ return {user,r,cats,dishes,images,pending,views,plan,end,days,hidden,status,adm:isAdm,plans,payInfo,pays,payPending,rvw,lims,lim,link:here()+'#/m/'+r.slug};
 }
 const pick=(name,label,cur,id)=>`<div class="pick"><span>${label}</span><label class="pickbtn ${cur?'has':''}" for="${id}">${cur?`<img src="${esc(cur)}" alt="">`:ic.plus}<em>${cur?'Changer la photo':'Ajouter une photo'}</em></label><input class="vh" type="file" id="${id}" name="${name}" accept="image/*"></div>`;
 function pickInit(){app.querySelectorAll('.pick input[type=file]').forEach(i=>i.onchange=()=>{const f=i.files[0];if(!f)return;const b=i.parentNode.querySelector('.pickbtn');b.classList.add('has');
  const im=new Image();im.alt='';im.src=URL.createObjectURL(f);b.querySelector('img,svg').replaceWith(im);b.querySelector('em').textContent='Photo choisie'})}
 const bar=(title,left,right='')=>`<header class="bar">${left}<h1>${title}</h1>${right}</header>`;
+const cap=x=>String(x).replace(/^./,c=>c.toUpperCase());
 const backBtn=`<a class="icon btn" style="background:none" href="#/tableau" aria-label="Retour">${ic.back}</a>`;
 const tabs=on=>`<nav class="tabs">${[['tableau',ic.home,'Accueil'],['menu',ic.fork,'Menu'],['commandes',ic.bag,'Commandes'],['qr',ic.qr,'QR Code'],['compte',ic.user,'Compte']].map(([h,i,l])=>`<a class="${on===h?'on':''}" href="#/${h}">${i}${l}</a>`).join('')}</nav>`;
 const alertHidden=d=>d.hidden?'<div class="alert">Votre menu est actuellement masqué au public.</div>':'';
@@ -349,6 +352,7 @@ const bars=(v,lab)=>{const W=320,H=130,p=22,m=Math.max(1,...v),w=(W-2*p)/v.lengt
  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Barres">${v.map((a,i)=>{const h=a*(H-44)/m;return `<rect x="${p+i*w+2}" y="${H-22-h}" width="${w-4}" height="${Math.max(h,a?2:0)}" rx="3" fill="#101010"/>`}).join('')}<line x1="${p}" y1="${H-22}" x2="${W-p}" y2="${H-22}" stroke="#ddd"/><text x="${p}" y="${H-6}" font-size="10" fill="#777">${lab[0]}</text><text x="${W-p}" y="${H-6}" font-size="10" fill="#777" text-anchor="end">${lab[lab.length-1]}</text><text x="${W-p}" y="12" font-size="10" fill="#777" text-anchor="end">max ${m}</text></svg>`};
 
 async function stats(d,mine){
+ if(d.lim&&!d.lim.allow_stats){show(`${bar('Statistiques',backBtn)}<div class="sheet"><div class="card"><b>Statistiques détaillées</b><p class="muted">Cette fonction n’est pas incluse dans votre formule ${esc(cap(d.plan))}. Passez à la formule supérieure pour voir vos consultations, vos ventes et vos plats les plus commandés.</p><a class="btn wide" href="#/compte">Voir les formules</a></div></div>`);return}
  const l=d.dishes;let ords=null;
  if(d.pending!==null){const res=await db.from('orders').select('status,total,created_at,order_items(name,qty,price)').eq('restaurant_id',d.r.id).gte('created_at',new Date(Date.now()-30*864e5).toISOString()).order('created_at');ords=res.error?null:res.data}
  if(mine!==turn)return;
@@ -371,16 +375,16 @@ async function stats(d,mine){
 
 /* ---------- gestion du menu ---------- */
 function manage(d,editing,adding){
- const {r,cats,dishes}=d,p=dishes.find(x=>x.id===editing)||{},open=!!(p.id||adding),cur=(d.images||[]).filter(i=>i.product_id===p.id).sort((a,b)=>a.position-b.position);
+ const {r,cats,dishes}=d,p=dishes.find(x=>x.id===editing)||{},maxPh=d.lim?d.lim.max_photos:3,maxPr=d.lim&&d.lim.max_products!=null?d.lim.max_products:null,full=maxPr!==null&&dishes.length>=maxPr&&!p.id,open=!!(p.id||(adding&&!full)),cur=(d.images||[]).filter(i=>i.product_id===p.id).sort((a,b)=>a.position-b.position);
  show(`${bar('Mon menu',backBtn)}<div class="sheet">${alertHidden(d)}
  <h2 style="margin-top:0">Mes plats <span class="muted">(${dishes.length})</span></h2>
  ${dishes.map(x=>`<div class="dish">${x.image_url?`<img class="thumb" src="${esc(x.image_url)}" alt="" loading="lazy">`:`<div class="thumb">${ic.fork}</div>`}<div class="txt"><b>${esc(x.name)}</b><p>${fcfa(x.price)}${x.available?'':' · indisponible'}</p><div class="line" style="justify-content:flex-start"><button class="small edit" data-id="${x.id}">Modifier</button><button class="alt small del" data-id="${x.id}">Supprimer</button></div></div></div>`).join('')||'<p class="muted">Aucun plat pour le moment.</p>'}
- <button class="addbig" id="addbtn" ${open?'hidden':''}>${ic.plus} Ajouter un plat</button>
+ ${full?`<div class="card" style="border:2px solid var(--o)"><b>Limite atteinte (${dishes.length}/${maxPr} plats)</b><p class="muted" style="margin:6px 0 10px">Votre formule ${esc(cap(d.plan))} permet ${maxPr} plats. Passez à la formule supérieure pour en ajouter.</p><a class="btn wide" href="#/compte">Voir les formules</a></div>`:`<button class="addbig" id="addbtn" ${open?'hidden':''}>${ic.plus} Ajouter un plat</button>`}
  <section id="dishsec" ${open?'':'hidden'}><h2 id="dishform">${p.id?'Modifier le plat':'Ajouter un plat'}</h2>
  ${cats.length?`<form id="dish" class="card">${field('name','Nom du plat',p.name,'required maxlength="80"')}
  <label>Description<textarea name="description">${esc(p.description)}</textarea></label>${field('price','Prix en FCFA',p.price,'type="number" min="0" step="1" required inputmode="numeric"')}
  <label>Catégorie<select name="category_id" required>${cats.map(c=>`<option value="${c.id}" ${c.id===p.category_id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>
- ${d.images===null?pick('photo0','Photo',p.image_url,'f-photo0'):[0,1,2].map(i=>{const c=cur[i];return pick('photo'+i,i?'Photo '+(i+1)+' (facultative)':'Photo principale',c&&c.url,'f-photo'+i)+(c?`<label style="margin:-6px 0 12px"><input type="checkbox" name="rm${i}">Retirer cette photo</label>`:'')}).join('')}
+ ${d.images===null?pick('photo0','Photo',p.image_url,'f-photo0'):[0,1,2].slice(0,maxPh).map(i=>{const c=cur[i];return pick('photo'+i,i?'Photo '+(i+1)+' (facultative)':'Photo principale',c&&c.url,'f-photo'+i)+(c?`<label style="margin:-6px 0 12px"><input type="checkbox" name="rm${i}">Retirer cette photo</label>`:'')}).join('')+(maxPh<3?`<p class="muted" style="margin:-4px 0 12px">Votre formule ${esc(cap(d.plan))} permet ${maxPh} photo${maxPh>1?'s':''} par plat.</p>`:'')}
  <label><input type="checkbox" name="available" ${p.available!==false?'checked':''}>Disponible</label><label><input type="checkbox" name="featured" ${p.featured?'checked':''}>En vedette</label>
  <button class="wide">Enregistrer</button><button type="button" class="ghost wide" id="cancel" style="margin-top:8px">Annuler</button></form>`:'<div class="card">Créez d’abord une catégorie (par exemple « Grillades ») plus bas sur cette page.</div>'}</section>
  <h2>Catégories</h2>${cats.map(c=>`<div class="card line">${esc(c.name)}<button class="alt small delc" data-id="${c.id}">Supprimer</button></div>`).join('')}
@@ -389,7 +393,7 @@ function manage(d,editing,adding){
  </div>${tabs('menu')}`);
  const again=async(e,a)=>{const n=await load(d.user);if(n)manage(n,e,a)};
  const reveal=(btn,box)=>{$(btn).hidden=true;$(box).hidden=false;$(box).scrollIntoView({behavior:'smooth',block:'start'});const i=$(box).querySelector('input,textarea');if(i)setTimeout(()=>i.focus({preventScroll:true}),350)};
- $('addbtn').onclick=()=>{if(!cats.length){reveal('addbtn','dishsec');reveal('addcat','cat')}else reveal('addbtn','dishsec')};
+if($('addbtn'))$('addbtn').onclick=()=>{if(!cats.length){reveal('addbtn','dishsec');reveal('addcat','cat')}else reveal('addbtn','dishsec')};
  $('addcat').onclick=()=>reveal('addcat','cat');
  pickInit();
  form('cat',async v=>{ok(await db.from('categories').insert({restaurant_id:r.id,name:v.name,position:cats.length}));say('Catégorie ajoutée');await again()});
@@ -468,7 +472,7 @@ function account(d){
  const okPlans=(d.plans||[]).filter(p=>p.price!=null);
  const payBox=d.pays!==null&&okPlans.length?`<details class="card" style="margin-top:10px"><summary><b>J’ai payé mon abonnement</b></summary>
   <form id="payf"><label>Formule<select name="plan">${okPlans.map(p=>`<option value="${p.code}" ${String(d.plan).toLowerCase()===p.code?'selected':''}>${esc(p.label)}</option>`).join('')}</select></label>
-  <label>Durée<select name="months">${[[1,'1 mois'],[3,'3 mois'],[6,'6 mois'],[12,'12 mois']].map(([v,t])=>`<option value="${v}">${t}</option>`).join('')}</select></label>
+  <label>Durée<select name="months">${[[1,'1 mois'],[3,'3 mois'],[6,'6 mois'],[12,'12 mois (+1 mois offert)']].map(([v,t])=>`<option value="${v}">${t}</option>`).join('')}</select></label>
   <div class="newo" id="payamt" style="margin-top:10px"></div>
   <label>Payé avec<select name="method"><option value="orange">Orange Money</option><option value="wave">Wave</option></select></label>
   ${field('sender_phone','Numéro qui a envoyé l’argent','','type="tel" inputmode="tel" required minlength="6" maxlength="20"')}
@@ -479,6 +483,7 @@ function account(d){
  <div class="prof">${r.logo_url?`<img class="ava" src="${esc(r.logo_url)}" alt="">`:`<div class="ava">${esc(r.name[0]||'?')}</div>`}<div style="min-width:0"><h2 style="margin:0;font-size:1.25rem">${esc(r.name)}</h2><div class="muted" style="word-break:break-all">${esc(user.email)}</div></div></div>
  <div class="subc"><span class="pill">${state}</span><div class="big">${days} <small>jour${days>1?'s':''} restant${days>1?'s':''}</small></div><div>Formule ${esc(plan)}</div>
   <div class="meta"><span>Fin de période</span><b>${d.end.toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})}</b></div></div>
+ ${d.lim?`<div class="sec">Votre formule ${esc(cap(d.plan))} comprend</div><div class="card" id="limbox"><div>• Plats : <b>${d.dishes.length} / ${d.lim.max_products==null?'illimité':d.lim.max_products}</b></div><div>• Photos par plat : <b>${d.lim.max_photos}</b></div><div>• Commandes en ligne : <b>${d.lim.allow_orders?'oui':'non'}</b></div><div>• Statistiques détaillées : <b>${d.lim.allow_stats?'oui':'non'}</b></div><div>• Logo Menivo sur votre menu : <b>${d.lim.hide_branding?'retiré':'visible'}</b></div></div>`:''}
  ${d.plans?`<div class="sec">Formules et tarifs</div>${d.plans.map(p=>`<div class="card line" style="${String(d.plan).toLowerCase()===p.code?'border:2px solid var(--o)':''}"><div><b>${esc(p.label)}</b>${String(d.plan).toLowerCase()===p.code?' <span class="st">Votre formule</span>':''}${p.description?`<div class="muted" style="font-size:.82rem">${esc(p.description)}</div>`:''}</div><b>${p.price==null?'Bientôt':fcfa(p.price)+' / mois'}</b></div>`).join('')}
  <div class="sec">Comment payer</div><div class="card"><div style="white-space:pre-line">${d.payInfo?esc(d.payInfo):'Les modalités de paiement seront communiquées bientôt.'}</div><p class="muted" style="margin:8px 0 0">Après votre paiement, l’administrateur active votre abonnement. Le paiement en ligne automatique n’est pas encore disponible.</p></div>${payBox}`:`<p class="muted" style="margin-top:10px">Le paiement en ligne de l’abonnement n’est pas encore disponible.</p>`}
  <div class="sec">Notifications de commande</div><div class="card" id="pushbox">Chargement…</div>
@@ -491,7 +496,7 @@ function account(d){
  ${d.adm?'<a class="btn wide" href="#/admin" style="margin-top:14px">Espace administrateur</a>':''}
  <button class="alt wide" id="out" style="margin-top:14px">Se déconnecter</button></div>${tabs('compte')}`);
  pickInit();pushInit();
- if($('payf')){const q=s=>$('payf').querySelector(s),upd=()=>{const p=d.plans.find(x=>x.code===q('[name=plan]').value);$('payamt').textContent=p&&p.price!=null?'Montant à payer : '+fcfa(p.price*+q('[name=months]').value):''};$('payf').onchange=upd;upd();
+ if($('payf')){const q=s=>$('payf').querySelector(s),upd=()=>{const p=d.plans.find(x=>x.code===q('[name=plan]').value);$('payamt').textContent=p&&p.price!=null?'Montant à payer : '+fcfa(p.price*+q('[name=months]').value)+(+q('[name=months]').value===12?' · vous recevez 13 mois':''):''};$('payf').onchange=upd;upd();
   form('payf',async v=>{ok(await db.rpc('request_payment',{p_plan:v.plan,p_months:+v.months,p_method:v.method,p_phone:v.sender_phone,p_ref:v.reference||''}));say('Merci ! Nous vérifions votre paiement.');route()})}
  form('resto',async({logo,cover,...row})=>{if(logo.size)row.logo_url=await upload(r.id,logo);if(cover.size)row.cover_url=await upload(r.id,cover);
   if('auto_accept' in row)row.auto_accept=row.auto_accept==='true';
@@ -519,10 +524,11 @@ async function menu(slug,mine){
  const cart=new Map();let cat='',oo=false;
  try{const q2=await pub.rpc('orders_open',{p_slug:slug});oo=!q2.error&&q2.data===true}catch(e){}
  let rv=null;try{const q3=await pub.rpc('public_reviews',{p_slug:slug});if(!q3.error)rv=q3.data}catch(e){}
+ let noLogo=false;try{const q4=await pub.rpc('plan_features',{p_slug:slug});noLogo=!q4.error&&q4.data&&q4.data.hide_branding===true}catch(e){}
  show(`<header class="cover" ${bg}><div class="line" style="margin:0"><button class="icon round" id="back" aria-label="Retour">${ic.back}</button><button class="icon round" id="find" aria-label="Rechercher">${ic.search}</button></div>
  <div>${r.logo_url?`<img class="logoimg" src="${esc(r.logo_url)}" alt="">`:''}<h1>${esc(r.name)}</h1>${r.cuisine?`<div>Restaurant · ${esc(r.cuisine)}</div>`:''}${r.is_open==null?'':`<span class="badge" style="float:right;${r.is_open?'':'background:var(--r)'}">${r.is_open?'Ouvert':'Fermé'}</span>`}${rv&&rv.count>0?`<button class="revbtn" id="rev">★ ${Number(rv.avg).toFixed(1)} · ${rv.count} avis</button>`:''}<div>${esc([r.address,r.city].filter(Boolean).join(', '))}</div><div>${esc(r.opening_hours)}</div></div></header>
  <div class="sheet" style="padding-bottom:210px">${r.is_open===false?'<div class="alert">Ce restaurant est fermé pour le moment. Vous pouvez voir le menu, mais pas commander.</div>':''}<input id="q" type="search" placeholder="Rechercher un plat" aria-label="Rechercher un plat" hidden style="margin:0 0 12px">
- <div class="chips" id="chips">${[{id:'',name:'Tous'},...cats].map(c=>`<button data-id="${c.id}" class="${c.id?'':'on'}">${esc(c.name)}</button>`).join('')}</div><div id="list"></div><p class="muted">Menu créé avec ${logo.replace('class="logo"','class="logo" style="font-size:1rem"')}</p></div>
+ <div class="chips" id="chips">${[{id:'',name:'Tous'},...cats].map(c=>`<button data-id="${c.id}" class="${c.id?'':'on'}">${esc(c.name)}</button>`).join('')}</div><div id="list"></div>${noLogo?'':`<p class="muted">Menu créé avec ${logo.replace('class="logo"','class="logo" style="font-size:1rem"')}</p>`}</div>
  <div class="foot" id="foot"></div>`);
  const foot=()=>{const l=[...cart].map(([id,n])=>({...dishes.find(x=>String(x.id)===id),n})),total=l.reduce((s,x)=>s+x.n*Number(x.price),0);
   $('foot').innerHTML=(l.length?`<details><summary><b>Ma sélection : ${fcfa(total)}</b></summary>${l.map(x=>`<div class="line" style="margin:6px 0"><span>${x.n} × ${esc(x.name)}</span><button class="alt small minus" data-id="${x.id}" aria-label="Retirer un">−</button></div>`).join('')}${oo?'':r.is_open===false?'<div class="muted">Ce restaurant est fermé pour le moment, appelez-le.</div>':'<div class="muted">À annoncer au restaurant par téléphone. La commande en ligne n’est pas disponible pour ce restaurant.</div>'}</details>${oo?`<button class="wide" id="order">Commander · ${fcfa(total)}</button>`:''}`:'')+(r.phone?`<a class="btn wide" href="tel:${esc(r.phone)}">${ic.phone} Appeler le restaurant</a>`:'');
@@ -633,7 +639,7 @@ async function adminPage(d,mine){
  const MT={orange:'Orange Money',wave:'Wave'},cap=x=>String(x).replace(/^./,c=>c.toUpperCase());
  const waiting=(pay||[]).filter(x=>x.status==='en_attente'),past=(pay||[]).filter(x=>x.status!=='en_attente');
  const paySec=pay===null?'<p class="muted">Les demandes de paiement ne sont pas installées : lancez le script du lot G dans Supabase.</p>':`<div class="sec">Paiements à vérifier (${waiting.length})</div>${waiting.map(x=>`<div class="card pcard"><div class="line"><b>${esc(x.restaurant)}</b><span class="st">${when(x.created_at)}</span></div>
-  <div style="margin:6px 0"><b>${fcfa(x.amount)}</b> attendus · Formule ${esc(cap(x.plan))}, ${x.months} mois</div>
+  <div style="margin:6px 0"><b>${fcfa(x.amount)}</b> attendus · Formule ${esc(cap(x.plan))}, ${x.months} mois${x.months===12?' <b>(+1 mois offert = 13 mois)</b>':''}</div>
   <div class="muted">Payé avec ${MT[x.method]||esc(x.method)} depuis ${esc(x.sender_phone)}</div><div class="muted">Numéro ID : ${esc(x.reference||'non indiqué')}</div>
   <div class="acts"><button class="small act pdec" data-id="${x.id}" data-c="1" data-n="${esc(x.restaurant)}" data-a="${x.amount}">Confirmer et activer</button><button class="small act alt pdec" data-id="${x.id}" data-c="0" data-n="${esc(x.restaurant)}" data-a="${x.amount}">Refuser</button></div></div>`).join('')||'<p class="muted">Aucun paiement à vérifier.</p>'}
   ${past.length?`<details style="margin:8px 0"><summary class="muted">Historique (${past.length})</summary>${past.map(x=>`<div class="line muted" style="margin:6px 0"><span>${esc(x.restaurant)} · ${fcfa(x.amount)}</span><span class="st ${x.status==='confirmee'?'g':'r'}">${x.status==='confirmee'?'Confirmée':'Refusée'}</span></div>`).join('')}</details>`:''}`;
@@ -645,6 +651,10 @@ async function adminPage(d,mine){
   <div class="stat c4">${ic.bag}<div><b>${n(x=>x.suspended)}</b><span>Suspendus</span></div></div></div>
  ${paySec}
  ${rvs===null?'':`<details class="card" style="margin-top:12px"><summary><b>Avis récents (${rvs.length})</b></summary>${rvs.map(x=>`<div class="card" style="${x.hidden?'opacity:.55':''}"><div class="line"><b>${esc(x.restaurant)}</b><span style="color:var(--o)">${stars(x.rating)}</span></div><div class="muted">${esc(x.author)} · ${when(x.created_at)}${x.hidden?' · masqué':''}</div>${x.comment?`<p style="margin:6px 0">${esc(x.comment)}</p>`:''}<button class="small act rvh ${x.hidden?'':'alt'}" data-id="${x.id}" data-h="${x.hidden?0:1}">${x.hidden?'Afficher':'Masquer'}</button></div>`).join('')||'<p class="muted">Aucun avis pour le moment.</p>'}</details>`}
+ ${d.lims?`<details class="card" style="margin-top:12px"><summary><b>Formules et limites</b></summary>
+  <form id="limf">${['starter','pro','business'].map(c=>{const x=d.lims.find(y=>y.plan===c)||{};return `<div class="sec">${esc(cap(c))}</div>${field('mp_'+c,'Plats maximum (vide = illimité)',x.max_products,'type="number" min="1" step="1" inputmode="numeric"')}<label>Photos par plat<select name="ph_${c}">${[1,2,3].map(n=>`<option value="${n}" ${x.max_photos===n?'selected':''}>${n}</option>`).join('')}</select></label>
+   <label><input type="checkbox" name="or_${c}" ${x.allow_orders?'checked':''}>Commandes en ligne</label><label><input type="checkbox" name="st_${c}" ${x.allow_stats?'checked':''}>Statistiques détaillées</label><label><input type="checkbox" name="br_${c}" ${x.hide_branding?'checked':''}>Retirer « Menu créé avec Menivo »</label>`}).join('')}
+  <button class="wide">Enregistrer les limites</button></form></details>`:'<p class="muted">Les limites ne sont pas installées : lancez le script du lot K dans Supabase.</p>'}
  ${d.plans?`<details class="card" style="margin-top:12px"><summary><b>Tarifs et paiement</b></summary>
   <form id="plansf">${d.plans.map(p=>`<div class="sec">${esc(p.label)}</div>${field('price_'+p.code,'Prix par mois en FCFA (vide = bientôt)',p.price,'type="number" min="0" step="1" inputmode="numeric"')}${field('desc_'+p.code,'Description courte',p.description,'maxlength="300"')}`).join('')}
   <div class="sec">Comment payer</div><label>Texte affiché aux restaurants<textarea name="pay_info" maxlength="600" placeholder="Ex. : Envoyez le montant par Orange Money au numéro … au nom de …">${esc(d.payInfo||'')}</textarea></label>
@@ -659,7 +669,7 @@ async function adminPage(d,mine){
   <div class="line" style="margin:8px 0"><span>Formule ${esc(String(x.plan||'aucune').replace(/^./,c=>c.toUpperCase()))}</span><b>${x.ends_at?(x.days>0?x.days+' jour'+(x.days>1?'s':'')+' restant'+(x.days>1?'s':''):'Fini le '+new Date(x.ends_at).toLocaleDateString('fr-FR')):'—'}</b></div>
   <details><summary><b>Abonnement</b></summary><div class="two" style="margin-top:8px">
    <label>Formule<select class="ap">${['starter','pro','business'].map(p=>`<option value="${p}" ${x.plan===p?'selected':''}>${p[0].toUpperCase()+p.slice(1)}</option>`).join('')}</select></label>
-   <label>Ajouter<select class="ad">${[[30,'30 jours'],[90,'90 jours'],[180,'180 jours'],[365,'365 jours'],[0,'Changer la formule seulement']].map(([v,t])=>`<option value="${v}">${t}</option>`).join('')}</select></label></div>
+   <label>Ajouter<select class="ad">${[[30,'30 jours'],[90,'90 jours'],[180,'180 jours'],[365,'365 jours'],[390,'390 jours (12 mois + 1 offert)'],[0,'Changer la formule seulement']].map(([v,t])=>`<option value="${v}">${t}</option>`).join('')}</select></label></div>
    <button class="small asub" data-id="${x.id}" data-n="${esc(x.name)}">Valider l’abonnement</button></details>
   <div class="acts"><button class="small act susp ${x.suspended?'':'alt'}" data-id="${x.id}" data-v="${x.suspended?0:1}" data-n="${esc(x.name)}">${x.suspended?'Réactiver':'Suspendre'}</button>
   <a class="btn small" href="#/m/${esc(x.slug)}">Voir le menu</a></div></div>`).join('')||'<p class="muted">Aucun restaurant trouvé.</p>';
@@ -668,6 +678,9 @@ async function adminPage(d,mine){
    ok(await db.rpc('admin_set_subscription',{p_id:id,p_plan:p,p_days:days}));say('Abonnement mis à jour');route()});
   click('.susp',async(id,b)=>{const v=b.dataset.v==='1';if(!confirm(`${v?'Suspendre':'Réactiver'} ${b.dataset.n} ?`))return;
    ok(await db.rpc('admin_set_suspended',{p_id:id,p_value:v}));say(v?'Restaurant suspendu':'Restaurant réactivé');route()})};
+ form('limf',async v=>{for(const c of['starter','pro','business']){const raw=String(v['mp_'+c]??'').trim();
+   ok(await db.rpc('admin_set_plan_limits',{p_plan:c,p_products:raw===''?null:Math.round(Number(raw)),p_photos:+v['ph_'+c],p_orders:!!v['or_'+c],p_stats:!!v['st_'+c],p_branding:!!v['br_'+c]}))}
+  say('Limites enregistrées');route()});
  form('plansf',async v=>{for(const p of d.plans){const raw=String(v['price_'+p.code]??'').trim();
    ok(await db.rpc('admin_set_plan',{p_code:p.code,p_price:raw===''?null:Math.round(Number(raw)),p_description:v['desc_'+p.code]||''}))}
   ok(await db.rpc('admin_set_setting',{p_key:'pay_info',p_value:v.pay_info||''}));say('Tarifs enregistrés');route()});
