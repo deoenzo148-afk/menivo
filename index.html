@@ -275,7 +275,7 @@ function login(){
  show(authShell('Connectez-vous à votre compte',`<form id="in"><div class="inp">${ic.mail}<input name="email" type="email" placeholder="E-mail" aria-label="E-mail" autocomplete="email" required></div>${pw('Mot de passe','autocomplete="current-password"')}<button class="wide">Se connecter</button></form>
  ${googleHtml}<div class="links"><button class="linkbtn" id="forgot">Mot de passe oublié ?</button><a href="#/inscription">Créer un compte</a></div>`));
  seePw();googleButton();
- form('in',async d=>{ok(await db.auth.signInWithPassword(d));go('#/tableau')});
+ form('in',async d=>{ok(await db.auth.signInWithPassword(d));go('#/')});
  $('forgot').onclick=async()=>{const email=app.querySelector('[name=email]').value;if(!email)return say('Écrivez d’abord votre e-mail');
   const r=await db.auth.resetPasswordForEmail(email,{redirectTo:here()});r.error?fail(r.error):say('E-mail de réinitialisation demandé')};
 }
@@ -284,7 +284,7 @@ function signup(){
  ${googleHtml}<div class="links"><a href="#/connexion">J’ai déjà un compte</a></div>`));
  seePw();googleButton();
  form('up',async({email,password,...info})=>{const r=ok(await db.auth.signUp({email,password,options:{data:info,emailRedirectTo:here()}}));
-  if(r.session)go('#/tableau');
+  if(r.session)go('#/');
   else if(r.user?.identities&&!r.user.identities.length)say('Un compte existe peut-être déjà avec cet e-mail. Essayez de vous connecter.');
   else say('Compte créé. Ouvrez l’e-mail de confirmation.')});
 }
@@ -752,7 +752,8 @@ async function track(tok,mine){
 }
 
 /* ---------- espace administrateur (réservé, vérifié côté base de données) ---------- */
-let aq='';
+let aq='',AVIEW='';
+const adminTabs=(on,n)=>`<nav class="tabs" style="grid-template-columns:repeat(4,1fr)">${[['admin',ic.fork,'Restaurants','restos'],['admin/paiements',ic.bag,'Paiements','paiements'],['admin/reglages',ic.folder,'Réglages','reglages'],['tableau',ic.home,'Mon resto','']].map(([h,i,l,k])=>`<a class="${on===k&&k?'on':''}" href="#/${h}">${i}${l}${k==='paiements'&&n>0?`<span class="bdg">${n}</span>`:''}</a>`).join('')}</nav>`;
 async function adminPage(d,mine){
  let list;
  try{list=ok(await db.rpc('admin_overview'))}catch(e){show(`${bar('Administration',backBtn)}<div class="sheet"><p>Cet espace est réservé aux administrateurs. Le script du lot E doit être installé dans Supabase, et votre compte doit être administrateur.</p></div>${tabs('compte')}`);return}
@@ -771,29 +772,30 @@ async function adminPage(d,mine){
   <div class="muted">Payé avec ${MT[x.method]||esc(x.method)} depuis ${esc(x.sender_phone)}</div><div class="muted">Numéro ID : ${esc(x.reference||'non indiqué')}</div>
   <div class="acts"><button class="small act pdec" data-id="${x.id}" data-c="1" data-n="${esc(x.restaurant)}" data-a="${x.amount}">Confirmer et activer</button><button class="small act alt pdec" data-id="${x.id}" data-c="0" data-n="${esc(x.restaurant)}" data-a="${x.amount}">Refuser</button></div></div>`).join('')||'<p class="muted">Aucun paiement à vérifier.</p>'}
   ${past.length?`<details style="margin:8px 0"><summary class="muted">Historique (${past.length})</summary>${past.map(x=>`<div class="line muted" style="margin:6px 0"><span>${esc(x.restaurant)} · ${fcfa(x.amount)}</span><span class="st ${x.status==='confirmee'?'g':'r'}">${x.status==='confirmee'?'Confirmée':'Refusée'}</span></div>`).join('')}</details>`:''}`;
- show(`${bar('Administration',backBtn)}<div class="sheet">
- <div class="stats">
+ const V=AVIEW==='paiements'||AVIEW==='reglages'?AVIEW:'restos';
+ show(`${bar({restos:'Restaurants',paiements:'Paiements et avis',reglages:'Réglages'}[V],'')}<div class="sheet">
+ ${V==='restos'?`<div class="stats">
   <div class="stat c1">${ic.fork}<div><b>${list.length}</b><span>Restaurants</span></div></div>
   <div class="stat c2">${ic.folder}<div><b style="color:var(--n)">${n(x=>x.state==='Actif')}</b><span>Actifs</span></div></div>
   <div class="stat c3">${ic.eye}<div><b style="color:var(--n)">${n(x=>x.state==='Délai de grâce'||x.state==='Expiré'||x.state==='Sans abonnement')}</b><span>À relancer</span></div></div>
-  <div class="stat c4">${ic.bag}<div><b>${n(x=>x.suspended)}</b><span>Suspendus</span></div></div></div>
- ${paySec}
- ${rvs===null?'':`<details class="card" style="margin-top:12px"><summary><b>Avis récents (${rvs.length})</b></summary>${rvs.map(x=>`<div class="card" style="${x.hidden?'opacity:.55':''}"><div class="line"><b>${esc(x.restaurant)}</b><span style="color:var(--o)">${stars(x.rating)}</span></div><div class="muted">${esc(x.author)} · ${when(x.created_at)}${x.hidden?' · masqué':''}</div>${x.comment?`<p style="margin:6px 0">${esc(x.comment)}</p>`:''}<button class="small act rvh ${x.hidden?'':'alt'}" data-id="${x.id}" data-h="${x.hidden?0:1}">${x.hidden?'Afficher':'Masquer'}</button></div>`).join('')||'<p class="muted">Aucun avis pour le moment.</p>'}</details>`}
- ${d.lims?`<details class="card" style="margin-top:12px"><summary><b>Formules et limites</b></summary>
+  <div class="stat c4">${ic.bag}<div><b>${n(x=>x.suspended)}</b><span>Suspendus</span></div></div></div>`:''}
+ ${V==='paiements'?paySec:''}
+ ${V!=='paiements'||rvs===null?'':`<details class="card" style="margin-top:12px"><summary><b>Avis récents (${rvs.length})</b></summary>${rvs.map(x=>`<div class="card" style="${x.hidden?'opacity:.55':''}"><div class="line"><b>${esc(x.restaurant)}</b><span style="color:var(--o)">${stars(x.rating)}</span></div><div class="muted">${esc(x.author)} · ${when(x.created_at)}${x.hidden?' · masqué':''}</div>${x.comment?`<p style="margin:6px 0">${esc(x.comment)}</p>`:''}<button class="small act rvh ${x.hidden?'':'alt'}" data-id="${x.id}" data-h="${x.hidden?0:1}">${x.hidden?'Afficher':'Masquer'}</button></div>`).join('')||'<p class="muted">Aucun avis pour le moment.</p>'}</details>`}
+ ${V!=='reglages'?'':d.lims?`<details class="card" style="margin-top:12px"><summary><b>Formules et limites</b></summary>
   <form id="limf">${['starter','pro','business'].map(c=>{const x=d.lims.find(y=>y.plan===c)||{};return `<div class="sec">${esc(cap(c))}</div>${field('mp_'+c,'Plats maximum (vide = illimité)',x.max_products,'type="number" min="1" step="1" inputmode="numeric"')}<label>Photos par plat<select name="ph_${c}">${[1,2,3].map(n=>`<option value="${n}" ${x.max_photos===n?'selected':''}>${n}</option>`).join('')}</select></label>
    <label><input type="checkbox" name="or_${c}" ${x.allow_orders?'checked':''}>Commandes en ligne</label><label><input type="checkbox" name="st_${c}" ${x.allow_stats?'checked':''}>Statistiques détaillées</label><label><input type="checkbox" name="br_${c}" ${x.hide_branding?'checked':''}>Retirer « Menu créé avec Menivo »</label>`}).join('')}
   <button class="wide">Enregistrer les limites</button></form></details>`:'<p class="muted">Les limites ne sont pas installées : lancez le script du lot K dans Supabase.</p>'}
- <details class="card" style="margin-top:12px"><summary><b>Période gratuite</b></summary>
+ ${V!=='reglages'?'':`<details class="card" style="margin-top:12px"><summary><b>Période gratuite</b></summary>
   <p class="muted">${d.free?`Gratuit pour tous jusqu’au <b>${new Date(d.free+'T00:00:00').toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})}</b>.`:'Aucune période gratuite en cours : chaque nouveau restaurant a 7 jours d’essai.'}</p>
   <form id="freef"><label>Gratuit jusqu’au<input type="date" name="until" value="${d.free||''}"></label><button class="wide">Enregistrer la date</button></form>
   <button type="button" class="alt wide" id="freeoff" style="margin-top:8px">Retirer la période gratuite</button>
-  <p class="muted" style="margin:8px 0 0">Les restaurants existants sont prolongés jusqu’à cette date (les Starter passent en Pro). Les nouveaux restaurants aussi. Retirer la date ne réduit pas les abonnements déjà prolongés.</p></details>
- ${d.plans?`<details class="card" style="margin-top:12px"><summary><b>Tarifs et paiement</b></summary>
+  <p class="muted" style="margin:8px 0 0">Les restaurants existants sont prolongés jusqu’à cette date (les Starter passent en Pro). Les nouveaux restaurants aussi. Retirer la date ne réduit pas les abonnements déjà prolongés.</p></details>`}
+ ${V!=='reglages'?'':d.plans?`<details class="card" style="margin-top:12px"><summary><b>Tarifs et paiement</b></summary>
   <form id="plansf">${d.plans.map(p=>`<div class="sec">${esc(p.label)}</div>${field('price_'+p.code,'Prix par mois en FCFA (vide = bientôt)',p.price,'type="number" min="0" step="1" inputmode="numeric"')}${field('desc_'+p.code,'Description courte',p.description,'maxlength="300"')}`).join('')}
   <div class="sec">Comment payer</div><label>Texte affiché aux restaurants<textarea name="pay_info" maxlength="600" placeholder="Ex. : Envoyez le montant par Orange Money au numéro … au nom de …">${esc(d.payInfo||'')}</textarea></label>
   <button class="wide">Enregistrer les tarifs</button></form></details>`:'<p class="muted">Les tarifs ne sont pas installés : lancez le script du lot F dans Supabase.</p>'}
- <input id="aq" type="search" placeholder="Rechercher un restaurant" aria-label="Rechercher un restaurant" value="${esc(aq)}" style="margin:12px 0">
- <div id="alist"></div></div>${tabs('compte')}`);
+ ${V==='restos'?`<input id="aq" type="search" placeholder="Rechercher un restaurant" aria-label="Rechercher un restaurant" value="${esc(aq)}" style="margin:12px 0">
+ <div id="alist"></div>`:''}</div>${adminTabs(V,d.payPending)}`);
  const draw=()=>{const t=slugify(aq);
   $('alist').innerHTML=list.filter(x=>slugify([x.name,x.city,x.email,x.phone].join(' ')).includes(t)).map(x=>`<div class="card ord">
   <div class="line"><b>${esc(x.name)}</b><span class="st ${x.cls}">${x.state}</span></div>
@@ -822,8 +824,7 @@ async function adminPage(d,mine){
  click('.rvh',async(id,b)=>{ok(await db.rpc('admin_set_review_hidden',{p_id:id,p_hidden:b.dataset.h==='1'}));say(b.dataset.h==='1'?'Avis masqué':'Avis affiché');route()});
  click('.pdec',async(id,b)=>{const c=b.dataset.c==='1';if(!confirm(c?`Avez-vous bien reçu ${fcfa(b.dataset.a)} de ${b.dataset.n} sur Orange Money ou Wave ? L’abonnement sera activé.`:`Refuser la demande de ${b.dataset.n} ?`))return;
   ok(await db.rpc('admin_decide_payment',{p_id:id,p_confirm:c}));say(c?'Abonnement activé':'Demande refusée');route()});
- draw();
- $('aq').oninput=e=>{aq=e.target.value;draw()};
+ if($('alist')){draw();$('aq').oninput=e=>{aq=e.target.value;draw()}}
 }
 
 /* ---------- pages légales ---------- */
@@ -879,10 +880,11 @@ async function route(){document.getElementById('dmenu')?.remove();
   if(recovering)return newPassword();
   const {session}=ok(await db.auth.getSession());
   if(mine!==turn)return;
-  const page=h.startsWith('#/')?h.slice(2):'';
+  let page=h.startsWith('#/')?h.slice(2):'';AVIEW='';
+  if(page.startsWith('admin/')){AVIEW=page.slice(6);page='admin'}
   if(!session)return page==='connexion'?login():page==='inscription'?signup():privatePages[page]?login():landing();
   const d=await load(session.user);
-  const pg=d&&d.role==='cuisine'&&!['commandes','compte'].includes(page)?'commandes':page;
+  const pg=d&&d.role==='cuisine'&&!['commandes','compte'].includes(page)?'commandes':d&&d.adm&&page===''?'admin':page;
   if(d&&mine===turn)await (privatePages[pg]||board)(d,mine);
  }catch(x){show(`<div class="pad">${logo}<p>Un problème est survenu : ${esc(x.message)}</p><button onclick="location.reload()">Réessayer</button></div>`)}
 }
