@@ -59,7 +59,7 @@ input[type=checkbox]{display:inline;width:auto;margin:0 8px 0 0}
 .bar h1{font-size:1.1rem;margin:0;flex:1}
 .sheet{background:#fff;border-radius:24px 24px 0 0;margin-top:-22px;position:relative;padding:20px 20px 110px}
 .tabs{position:fixed;bottom:0;left:0;right:0;max-width:480px;margin:auto;background:#fff;border-top:1px solid #eee;display:grid;grid-template-columns:repeat(4,1fr);padding:8px 0 calc(8px + env(safe-area-inset-bottom));z-index:10}
-.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:.75rem;text-decoration:none;color:#4d4d70}.tabs a.on{color:var(--o);font-weight:700}
+.bdg{position:absolute;top:-2px;left:calc(50% + 4px);background:#e11d2e;color:#fff;border-radius:9px;min-width:18px;height:18px;font-size:.66rem;font-weight:700;display:grid;place-items:center;padding:0 5px;box-shadow:0 0 0 2px #fff}.tabs a{position:relative}.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:.75rem;text-decoration:none;color:#4d4d70}.tabs a.on{color:var(--o);font-weight:700}
 /* 4. tableau de bord */
 .who{display:flex;gap:16px;align-items:center;margin-bottom:18px}.who h2{margin:0;font-size:1.3rem}
 .ava{width:92px;height:92px;border-radius:50%;object-fit:cover;background:#ffe9da;display:grid;place-items:center;font-size:2rem;font-weight:800;color:var(--o);flex:none}
@@ -197,7 +197,7 @@ const ic={
 const ST={en_attente:'En attente',acceptee:'Acceptée',refusee:'Refusée',en_preparation:'En préparation',prete:'Prête',remise:'En cours de remise',terminee:'Terminée',annulee:'Annulée',expiree:'Expirée'};
 const stc=x=>x==='terminee'?'g':(x==='refusee'||x==='annulee'||x==='expiree')?'r':'';
 const when=t=>new Date(t).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-let pollT,tickT,isAdm=null;
+let pollT,tickT,isAdm=null,PEND=0,ACC=0,RID=null,badgeT=null;
 const cloche='<svg viewBox="0 0 96 70" fill="currentColor" aria-hidden="true"><circle cx="48" cy="9" r="8"/><path d="M10 55c0-23 17-40 38-40s38 17 38 40z"/><path d="M22 46c2-11 9-19 18-22" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/><rect x="2" y="60" width="92" height="9" rx="4.5"/></svg>';
 const logo='<a class="logo" href="#/">Meni<b>vo</b></a>';
 const biglogo=`<div class="biglogo">${cloche}<span class="logo">Meni<b>vo</b></span></div>`;
@@ -331,6 +331,8 @@ async function load(user){
  try{await db.rpc('expire_stale_orders')}catch(e){}
  const pc=await db.from('orders').select('id',{count:'exact',head:true}).eq('restaurant_id',r.id).eq('status','en_attente');
  const pending=pc.error?null:(pc.count??0);
+ PEND=pending||0;RID=r.id;
+ badgeStart();
  const ir=await db.from('product_images').select('*').eq('restaurant_id',r.id).order('position');
  const images=ir.error?null:ir.data;
  const end=new Date(sub.ends_at),days=Math.ceil((end-Date.now())/864e5),hidden=r.suspended||+end+3*864e5<Date.now();
@@ -347,6 +349,7 @@ async function load(user){
  try{const q=await db.from('payment_requests').select('*').eq('restaurant_id',r.id).order('created_at',{ascending:false}).limit(5);if(!q.error)pays=q.data}catch(e){}
  if(isAdm===null){try{isAdm=(await db.rpc('menivo_is_admin')).data===true}catch(e){isAdm=false}}
  if(isAdm){try{const a=await db.rpc('admin_payments');if(!a.error)payPending=a.data.filter(x=>x.status==='en_attente').length}catch(e){}}
+ ACC=(role==null||role==='patron')&&(hidden||days<=3)?1:0;
  return {user,r,cats,dishes,images,pending,views,plan,end,days,hidden,status,adm:isAdm,plans,payInfo,pays,payPending,rvw,lims,lim,role,alt,free,link:here()+'#/m/'+r.slug};
 }
 const pick=(name,label,cur,id)=>`<div class="pick"><span>${label}</span><label class="pickbtn ${cur?'has':''}" for="${id}">${cur?`<img src="${esc(cur)}" alt="">`:ic.plus}<em>${cur?'Changer la photo':'Ajouter une photo'}</em></label><input class="vh" type="file" id="${id}" name="${name}" accept="image/*"></div>`;
@@ -361,7 +364,7 @@ const parseGps=t=>{t=decodeURIComponent(String(t||'').trim());const pats=[/@(-?\
 const cap=x=>String(x).replace(/^./,c=>c.toUpperCase());
 const backBtn=`<a class="icon btn" style="background:none" href="#/tableau" aria-label="Retour">${ic.back}</a>`;
 let ROLE='patron',invDone=null;
-const tabs=on=>`<nav class="tabs">${[['tableau',ic.home,'Accueil'],['menu',ic.fork,'Menu'],['commandes',ic.bag,'Commandes'],['qr',ic.qr,'QR Code'],['compte',ic.user,'Compte']].filter(t=>ROLE!=='cuisine'||t[0]==='commandes'||t[0]==='compte').map(([h,i,l])=>`<a class="${on===h?'on':''}" href="#/${h}">${i}${l}</a>`).join('')}</nav>`;
+const tabs=on=>`<nav class="tabs">${[['tableau',ic.home,'Accueil'],['menu',ic.fork,'Menu'],['commandes',ic.bag,'Commandes'],['qr',ic.qr,'QR Code'],['compte',ic.user,'Compte']].filter(t=>ROLE!=='cuisine'||t[0]==='commandes'||t[0]==='compte').map(([h,i,l])=>`<a class="${on===h?'on':''}" href="#/${h}">${i}${l}${h==='commandes'&&PEND>0?`<span class="bdg" id="bdgc">${PEND>99?'99+':PEND}</span>`:''}${h==='compte'&&ACC?'<span class="bdg">!</span>':''}</a>`).join('')}</nav>`;
 const alertHidden=d=>d.hidden?'<div class="alert">Votre menu est actuellement masqué au public.</div>':'';
 
 /* ---------- 4. tableau de bord ---------- */
@@ -387,6 +390,8 @@ function board(d){
  $('bell').onclick=()=>say(d.pending>0?d.pending+' commande(s) en attente.':d.hidden?'Votre menu est masqué au public.':d.days<=3?'Abonnement : '+d.status:'Aucune notification pour le moment.');
 }
 let ofilter='todo';
+function badgeSet(n){const old=PEND;PEND=n;document.querySelectorAll('.tabs a[href="#/commandes"]').forEach(a=>{let b=a.querySelector('.bdg');if(n>0){if(!b){b=document.createElement('span');b.className='bdg';a.appendChild(b)}b.textContent=n>99?'99+':n}else if(b)b.remove()});if(n>old){try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}try{const c=new (window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=880;g.gain.value=.15;o.start();o.stop(c.currentTime+.25)}catch(e){}say('Nouvelle commande reçue')}}
+function badgeStart(){if(badgeT)return;badgeT=setInterval(async()=>{if(document.visibilityState!=='visible'||!RID||!db)return;try{const x=await db.from('orders').select('id',{count:'exact',head:true}).eq('restaurant_id',RID).eq('status','en_attente');if(!x.error&&x.count!=null&&x.count!==PEND)badgeSet(x.count)}catch(e){}},15000)}
 const NEXT=o=>({en_attente:[['acceptee','Accepter'],['refusee','Refuser',1]],acceptee:[['prete','Prête'],['annulee','Annuler',1]],en_preparation:[['prete','Prête'],['annulee','Annuler',1]],prete:[['terminee','Terminée'],['annulee','Annuler',1]],remise:[['terminee','Terminée'],['annulee','Annuler',1]]}[o.status]||[]);
 async function ordersPage(d,mine){
  if(d.pending===null){show(`${bar('Commandes',backBtn)}<div class="sheet"><p>Les commandes ne sont pas encore installées. Lancez le script du lot C dans Supabase.</p></div>${tabs('commandes')}`);return}
